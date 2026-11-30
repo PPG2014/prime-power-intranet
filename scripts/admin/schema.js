@@ -67,11 +67,14 @@ export const SCHEMA = {
         allowEmpty: true, labelWith: 'Position', searchable: true,
         placeholder: 'พิมพ์ชื่อเพื่อค้นหา',
         help: 'เลือกจากทะเบียนบุคลากร แสดงตอนกดดูรายละเอียดโครงการ' },
-      // ชื่อเรียกตำแหน่งนี้เปลี่ยนได้ในตั้งค่าระบบ: SiteManagerLabel (เช่น "วิศวกรสนาม") · SharePoint คอลัมน์ SiteManager (ข้อความบรรทัดเดียว)
-      { key: 'SiteManager', label: 'Site Manager', labelSetting: 'SiteManagerLabel', type: 'lookup', from: 'directory',
+      // SharePoint คอลัมน์ SiteManager + SiteManagerTitle (ข้อความบรรทัดเดียวทั้งคู่)
+      { key: 'SiteManager', label: 'Site Manager', type: 'lookup', from: 'directory',
         allowEmpty: true, labelWith: 'Position', searchable: true,
         placeholder: 'พิมพ์ชื่อเพื่อค้นหา',
-        help: 'เลือกจากทะเบียนบุคลากร แสดงบนการ์ดโครงการหน้าแรกคู่กับผู้รับผิดชอบหลัก · ชื่อตำแหน่งนี้เปลี่ยนได้ที่ ตั้งค่าระบบ → SiteManagerLabel' },
+        help: 'เลือกจากทะเบียนบุคลากร แสดงบนการ์ดโครงการหน้าแรกคู่กับผู้รับผิดชอบหลัก' },
+      { key: 'SiteManagerTitle', label: 'คำเรียกตำแหน่ง (แสดงหน้าแรก)', type: 'text',
+        placeholder: 'Site Manager',
+        help: 'เว้นว่าง = "Site Manager" · เปลี่ยนเป็นคำอื่นได้ เช่น วิศวกรประจำไซต์ / Project Engineer' },
       { key: 'Team', label: 'ทีมงาน (เลือกได้หลายคน)', type: 'multilookup', from: 'directory',
         labelWith: 'Position', searchable: true, full: true,
         help: 'ผู้ร่วมรับผิดชอบโครงการ แสดงพร้อมรูปในหน้ารายละเอียด' },

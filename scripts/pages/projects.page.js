@@ -10,14 +10,8 @@ import { hydratePhotos } from '../services/photos.js';
 import { toCsv, downloadText } from '../utils/csv.js';
 import { printWithNotice, notice } from '../components/eta-notice.js';
 
-/** ชื่อเรียกตำแหน่ง Site Manager (ตั้งค่าระบบ → SiteManagerLabel) */
-let siteLabel = 'Site Manager';
-async function siteManagerLabel() {
-  try {
-    const { settings } = await import('../utils/settings.js');
-    return String((await settings()).SiteManagerLabel || '').trim() || 'Site Manager';
-  } catch (e) { return 'Site Manager'; }
-}
+/** คำเรียกตำแหน่ง Site Manager ของโครงการนี้ (กรอกในหน้าอัปเดตโครงการ · เว้นว่าง = Site Manager) */
+const siteLabelOf = (p) => String((p && p.SiteManagerTitle) || '').trim() || 'Site Manager';
 
 export const meta = { route: 'projects', title: 'ความคืบหน้าโครงการ', nav: false, order: 5, adminOnly: false };
 
@@ -117,7 +111,7 @@ function card(p) {
 
     <div class="pj-foot">
       ${p.SiteManager
-        ? `<span class="pj-who"><span>👤 ${esc(p.Owner || '—')}</span><span>🦺 ${esc(siteLabel)}: ${esc(p.SiteManager)}</span><span>อัปเดตล่าสุด ${esc(thaiDateShort(p.UpdatedDate)) || '—'}</span></span>`
+        ? `<span class="pj-who"><span>👤 ${esc(p.Owner || '—')}</span><span>🦺 ${esc(siteLabelOf(p))}: ${esc(p.SiteManager)}</span><span>อัปเดตล่าสุด ${esc(thaiDateShort(p.UpdatedDate)) || '—'}</span></span>`
         : `<span>${p.Owner ? '👤 ' + esc(p.Owner) + ' · ' : ''}อัปเดตล่าสุด ${esc(thaiDateShort(p.UpdatedDate)) || '—'}</span>`}
       <span class="pj-actions">
         <button class="btn-mini" data-history="${p.id}">🕓 ประวัติ</button>
@@ -132,7 +126,6 @@ function card(p) {
  * ผู้ใช้จะได้เห็นทันทีหลังเข้าสู่ระบบ ไม่ต้องกดเข้าเมนูอีกชั้น
  */
 export async function renderDashboard() {
-  siteLabel = await siteManagerLabel();
   const [all, people] = await Promise.all([
     list('projects'),
     // ดึงทะเบียนบุคลากรมาด้วย เพื่อแสดงรูปและตำแหน่งของผู้รับผิดชอบตอนกดดูโครงการ
@@ -325,7 +318,7 @@ function openProject(p) {
             <h4>ผู้รับผิดชอบโครงการ</h4>
             <div class="pp-grid">
               ${p.Owner ? personChip(p.Owner, 'ผู้รับผิดชอบหลัก') : ''}
-              ${p.SiteManager ? personChip(p.SiteManager, siteLabel) : ''}
+              ${p.SiteManager ? personChip(p.SiteManager, siteLabelOf(p)) : ''}
               ${toArray(p.Team).map((n) => personChip(n, 'ทีมงาน')).join('')}
             </div>
           </div>` : ''}
@@ -597,12 +590,12 @@ function exportAll(rows, label) {
   $('#rpa-print').onclick = () => printWithNotice('printing-report');   // แจ้งผลทางกฎหมายก่อนพิมพ์
   $('#rpa-csv').onclick = () => {
     const keys = ['รหัส', 'ชื่อโครงการ', 'สถานะ', 'kWp', 'แผน %', 'จริง %', 'ต่าง %', 'เบิกจ่าย %',
-      'ผู้รับผิดชอบ', siteLabel, 'เริ่มโครงการ', 'สิ้นสุดสัญญา', 'การดำเนินงานปัจจุบัน', 'อัปเดตล่าสุด'];
+      'ผู้รับผิดชอบ', 'Site Manager', 'เริ่มโครงการ', 'สิ้นสุดสัญญา', 'การดำเนินงานปัจจุบัน', 'อัปเดตล่าสุด'];
     const data = rows.map((p) => ({
       'รหัส': p.ProjectCode || '', 'ชื่อโครงการ': p.Title || '', 'สถานะ': p.Status || '',
       'kWp': Number(p.Capacity) || '', 'แผน %': pct(p.PlanProgress), 'จริง %': pct(p.ActualProgress),
       'ต่าง %': variance(p).diff.toFixed(2), 'เบิกจ่าย %': pct(p.ActualPayment),
-      'ผู้รับผิดชอบ': p.Owner || '', [siteLabel]: p.SiteManager || '', 'เริ่มโครงการ': p.StartDate || '', 'สิ้นสุดสัญญา': p.EndDate || '',
+      'ผู้รับผิดชอบ': p.Owner || '', 'Site Manager': p.SiteManager ? `${p.SiteManager}${p.SiteManagerTitle ? ` (${p.SiteManagerTitle})` : ''}` : '', 'เริ่มโครงการ': p.StartDate || '', 'สิ้นสุดสัญญา': p.EndDate || '',
       'การดำเนินงานปัจจุบัน': p.Detail || '', 'อัปเดตล่าสุด': p.UpdatedDate || '',
     }));
     // \uFEFF = BOM ให้ Excel อ่านภาษาไทยไม่เป็นตัวยึกยือ
@@ -638,7 +631,7 @@ function exportProject(p) {
           <tr><th>การดำเนินงานปัจจุบัน</th><td>${esc(p.Detail || '—')}</td></tr>
           <tr><th>ผู้รับผิดชอบโครงการ</th><td>${esc(p.Owner || '—')}${
             findPerson(p.Owner).Extension ? ` · ต่อ ${esc(findPerson(p.Owner).Extension)}` : ''}</td></tr>
-          ${p.SiteManager ? `<tr><th>${esc(siteLabel)}</th><td>${esc(p.SiteManager)}${
+          ${p.SiteManager ? `<tr><th>${esc(siteLabelOf(p))}</th><td>${esc(p.SiteManager)}${
             findPerson(p.SiteManager).Extension ? ` · ต่อ ${esc(findPerson(p.SiteManager).Extension)}` : ''}</td></tr>` : ''}
           <tr><th>ข้อมูล ณ วันที่</th><td>${esc(thaiDateShort(p.UpdatedDate))}</td></tr>
         </table>

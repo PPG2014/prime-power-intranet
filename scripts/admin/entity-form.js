@@ -123,13 +123,6 @@ export async function fieldVisible(field, record) {
 }
 
 export async function formBody(schema, record = {}) {
-  // ป้ายช่องที่ตั้งชื่อเองได้ในตั้งค่าระบบ (labelSetting) เช่น Site Manager → SiteManagerLabel
-  if (schema.fields.some((f) => f.labelSetting)) {
-    const { settings } = await import('../utils/settings.js');
-    const st = await settings().catch(() => ({}));
-    schema = { ...schema, fields: schema.fields.map((f) => (f.labelSetting && String(st[f.labelSetting] || '').trim()
-      ? { ...f, label: String(st[f.labelSetting]).trim() } : f)) };
-  }
   const parts = [];
   for (const f of schema.fields) {
     const id = 'f_' + f.key;
