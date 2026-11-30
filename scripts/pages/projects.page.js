@@ -10,6 +10,15 @@ import { hydratePhotos } from '../services/photos.js';
 import { toCsv, downloadText } from '../utils/csv.js';
 import { printWithNotice, notice } from '../components/eta-notice.js';
 
+/** ชื่อเรียกตำแหน่ง Site Manager (ตั้งค่าระบบ → SiteManagerLabel) */
+let siteLabel = 'Site Manager';
+async function siteManagerLabel() {
+  try {
+    const { settings } = await import('../utils/settings.js');
+    return String((await settings()).SiteManagerLabel || '').trim() || 'Site Manager';
+  } catch (e) { return 'Site Manager'; }
+}
+
 export const meta = { route: 'projects', title: 'ความคืบหน้าโครงการ', nav: false, order: 5, adminOnly: false };
 
 const STATUSES = ['เตรียมงาน', 'กำลังดำเนินการ', 'ส่งมอบแล้ว', 'ปิดโครงการ'];
@@ -107,8 +116,9 @@ function card(p) {
     ${p.Detail ? `<div class="pj-detail"><span>ขณะนี้</span>${esc(p.Detail)}</div>` : ''}
 
     <div class="pj-foot">
-      <span>${p.Owner ? '👤 ' + esc(p.Owner) + ' · ' : ''}อัปเดตล่าสุด ${
-        esc(thaiDateShort(p.UpdatedDate)) || '—'}</span>
+      ${p.SiteManager
+        ? `<span class="pj-who"><span>👤 ${esc(p.Owner || '—')}</span><span>🦺 ${esc(siteLabel)}: ${esc(p.SiteManager)}</span><span>อัปเดตล่าสุด ${esc(thaiDateShort(p.UpdatedDate)) || '—'}</span></span>`
+        : `<span>${p.Owner ? '👤 ' + esc(p.Owner) + ' · ' : ''}อัปเดตล่าสุด ${esc(thaiDateShort(p.UpdatedDate)) || '—'}</span>`}
       <span class="pj-actions">
         <button class="btn-mini" data-history="${p.id}">🕓 ประวัติ</button>
         <button class="btn-mini" data-export="${p.id}">⬇ ส่งออก</button>
@@ -122,6 +132,7 @@ function card(p) {
  * ผู้ใช้จะได้เห็นทันทีหลังเข้าสู่ระบบ ไม่ต้องกดเข้าเมนูอีกชั้น
  */
 export async function renderDashboard() {
+  siteLabel = await siteManagerLabel();
   const [all, people] = await Promise.all([
     list('projects'),
     // ดึงทะเบียนบุคลากรมาด้วย เพื่อแสดงรูปและตำแหน่งของผู้รับผิดชอบตอนกดดูโครงการ
@@ -309,18 +320,19 @@ function openProject(p) {
           ? `<div class="pj-detail big"><span>ขณะนี้ดำเนินการ</span>${esc(p.Detail)}</div>`
           : '<div class="doc-empty">ยังไม่ได้บันทึกว่าขณะนี้ดำเนินการอะไรอยู่</div>'}
 
-        ${(p.Owner || toArray(p.Team).length) ? `
+        ${(p.Owner || p.SiteManager || toArray(p.Team).length) ? `
           <div class="pp-block">
             <h4>ผู้รับผิดชอบโครงการ</h4>
             <div class="pp-grid">
               ${p.Owner ? personChip(p.Owner, 'ผู้รับผิดชอบหลัก') : ''}
+              ${p.SiteManager ? personChip(p.SiteManager, siteLabel) : ''}
               ${toArray(p.Team).map((n) => personChip(n, 'ทีมงาน')).join('')}
             </div>
           </div>` : ''}
         ${(() => {
           // เคยรับผิดชอบ = คนที่ย้ายออกจากโครงการนี้แล้ว (ประวัติ PastProjects ในข้อมูลบุคลากร)
           const k = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
-          const now = new Set([k(p.Owner), ...toArray(p.Team).map(k)]);
+          const now = new Set([k(p.Owner), k(p.SiteManager), ...toArray(p.Team).map(k)]);
           const past = staff.filter((x) => pastOf(x).includes(k(p.Title)) && !now.has(k(x.Title)));
           return past.length ? `<details class="pp-block pp-past">
             <summary><h4>เคยรับผิดชอบ <span class="dim">(${past.length} คน)</span></h4></summary>
@@ -585,12 +597,12 @@ function exportAll(rows, label) {
   $('#rpa-print').onclick = () => printWithNotice('printing-report');   // แจ้งผลทางกฎหมายก่อนพิมพ์
   $('#rpa-csv').onclick = () => {
     const keys = ['รหัส', 'ชื่อโครงการ', 'สถานะ', 'kWp', 'แผน %', 'จริง %', 'ต่าง %', 'เบิกจ่าย %',
-      'ผู้รับผิดชอบ', 'เริ่มโครงการ', 'สิ้นสุดสัญญา', 'การดำเนินงานปัจจุบัน', 'อัปเดตล่าสุด'];
+      'ผู้รับผิดชอบ', siteLabel, 'เริ่มโครงการ', 'สิ้นสุดสัญญา', 'การดำเนินงานปัจจุบัน', 'อัปเดตล่าสุด'];
     const data = rows.map((p) => ({
       'รหัส': p.ProjectCode || '', 'ชื่อโครงการ': p.Title || '', 'สถานะ': p.Status || '',
       'kWp': Number(p.Capacity) || '', 'แผน %': pct(p.PlanProgress), 'จริง %': pct(p.ActualProgress),
       'ต่าง %': variance(p).diff.toFixed(2), 'เบิกจ่าย %': pct(p.ActualPayment),
-      'ผู้รับผิดชอบ': p.Owner || '', 'เริ่มโครงการ': p.StartDate || '', 'สิ้นสุดสัญญา': p.EndDate || '',
+      'ผู้รับผิดชอบ': p.Owner || '', [siteLabel]: p.SiteManager || '', 'เริ่มโครงการ': p.StartDate || '', 'สิ้นสุดสัญญา': p.EndDate || '',
       'การดำเนินงานปัจจุบัน': p.Detail || '', 'อัปเดตล่าสุด': p.UpdatedDate || '',
     }));
     // \uFEFF = BOM ให้ Excel อ่านภาษาไทยไม่เป็นตัวยึกยือ
@@ -626,6 +638,8 @@ function exportProject(p) {
           <tr><th>การดำเนินงานปัจจุบัน</th><td>${esc(p.Detail || '—')}</td></tr>
           <tr><th>ผู้รับผิดชอบโครงการ</th><td>${esc(p.Owner || '—')}${
             findPerson(p.Owner).Extension ? ` · ต่อ ${esc(findPerson(p.Owner).Extension)}` : ''}</td></tr>
+          ${p.SiteManager ? `<tr><th>${esc(siteLabel)}</th><td>${esc(p.SiteManager)}${
+            findPerson(p.SiteManager).Extension ? ` · ต่อ ${esc(findPerson(p.SiteManager).Extension)}` : ''}</td></tr>` : ''}
           <tr><th>ข้อมูล ณ วันที่</th><td>${esc(thaiDateShort(p.UpdatedDate))}</td></tr>
         </table>
 
