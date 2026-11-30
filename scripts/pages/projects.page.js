@@ -12,6 +12,8 @@ import { printWithNotice, notice } from '../components/eta-notice.js';
 
 /** คำเรียกตำแหน่ง Site Manager ของโครงการนี้ (กรอกในหน้าอัปเดตโครงการ · เว้นว่าง = Site Manager) */
 const siteLabelOf = (p) => String((p && p.SiteManagerTitle) || '').trim() || 'Site Manager';
+/** คำเรียกผู้รับผิดชอบหลักของโครงการนี้ (กรอกในหน้าอัปเดตโครงการ · เว้นว่าง = Project Manager) */
+const ownerLabelOf = (p) => String((p && p.OwnerTitle) || '').trim() || 'Project Manager';
 
 export const meta = { route: 'projects', title: 'ความคืบหน้าโครงการ', nav: false, order: 5, adminOnly: false };
 
@@ -110,9 +112,8 @@ function card(p) {
     ${p.Detail ? `<div class="pj-detail"><span>ขณะนี้</span>${esc(p.Detail)}</div>` : ''}
 
     <div class="pj-foot">
-      ${p.SiteManager
-        ? `<span class="pj-who"><span>👤 ${esc(p.Owner || '—')}</span><span>🦺 ${esc(siteLabelOf(p))}: ${esc(p.SiteManager)}</span><span>อัปเดตล่าสุด ${esc(thaiDateShort(p.UpdatedDate)) || '—'}</span></span>`
-        : `<span>${p.Owner ? '👤 ' + esc(p.Owner) + ' · ' : ''}อัปเดตล่าสุด ${esc(thaiDateShort(p.UpdatedDate)) || '—'}</span>`}
+      <span class="pj-who">${p.Owner ? `<span>👤 ${esc(ownerLabelOf(p))}: ${esc(p.Owner)}</span>` : ''}${
+        p.SiteManager ? `<span>🦺 ${esc(siteLabelOf(p))}: ${esc(p.SiteManager)}</span>` : ''}<span>อัปเดตล่าสุด ${esc(thaiDateShort(p.UpdatedDate)) || '—'}</span></span>
       <span class="pj-actions">
         <button class="btn-mini" data-history="${p.id}">🕓 ประวัติ</button>
         <button class="btn-mini" data-export="${p.id}">⬇ ส่งออก</button>
@@ -317,7 +318,7 @@ function openProject(p) {
           <div class="pp-block">
             <h4>ผู้รับผิดชอบโครงการ</h4>
             <div class="pp-grid">
-              ${p.Owner ? personChip(p.Owner, 'ผู้รับผิดชอบหลัก') : ''}
+              ${p.Owner ? personChip(p.Owner, ownerLabelOf(p)) : ''}
               ${p.SiteManager ? personChip(p.SiteManager, siteLabelOf(p)) : ''}
               ${toArray(p.Team).map((n) => personChip(n, 'ทีมงาน')).join('')}
             </div>
@@ -629,7 +630,7 @@ function exportProject(p) {
           <tr><th>ความคืบหน้าจริง</th><td>${pct(actual)}% (${esc(v.text)})</td></tr>
           <tr><th>เบิกจ่ายแล้ว</th><td>${pct(pay)}%</td></tr>
           <tr><th>การดำเนินงานปัจจุบัน</th><td>${esc(p.Detail || '—')}</td></tr>
-          <tr><th>ผู้รับผิดชอบโครงการ</th><td>${esc(p.Owner || '—')}${
+          <tr><th>${esc(ownerLabelOf(p))}</th><td>${esc(p.Owner || '—')}${
             findPerson(p.Owner).Extension ? ` · ต่อ ${esc(findPerson(p.Owner).Extension)}` : ''}</td></tr>
           ${p.SiteManager ? `<tr><th>${esc(siteLabelOf(p))}</th><td>${esc(p.SiteManager)}${
             findPerson(p.SiteManager).Extension ? ` · ต่อ ${esc(findPerson(p.SiteManager).Extension)}` : ''}</td></tr>` : ''}
