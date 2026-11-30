@@ -67,6 +67,10 @@ export const SCHEMA = {
         allowEmpty: true, labelWith: 'Position', searchable: true,
         placeholder: 'พิมพ์ชื่อเพื่อค้นหา',
         help: 'เลือกจากทะเบียนบุคลากร แสดงตอนกดดูรายละเอียดโครงการ' },
+      // SharePoint คอลัมน์ OwnerTitle (ข้อความบรรทัดเดียว)
+      { key: 'OwnerTitle', label: 'คำเรียกผู้รับผิดชอบหลัก (แสดงหน้าแรก)', type: 'text',
+        placeholder: 'Project Manager',
+        help: 'เว้นว่าง = "Project Manager" · เปลี่ยนเป็นคำอื่นได้ เช่น ผู้จัดการโครงการ' },
       // SharePoint คอลัมน์ SiteManager + SiteManagerTitle (ข้อความบรรทัดเดียวทั้งคู่)
       { key: 'SiteManager', label: 'Site Manager', type: 'lookup', from: 'directory',
         allowEmpty: true, labelWith: 'Position', searchable: true,
