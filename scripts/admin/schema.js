@@ -63,7 +63,8 @@ export const SCHEMA = {
         help: 'ใส่ทศนิยมได้ 2 ตำแหน่ง เช่น 45.75' },
       { key: 'ActualPayment', label: 'เบิกจ่ายแล้ว (%)', type: 'number', step: '0.01', min: 0, max: 100,
         help: 'ใส่ทศนิยมได้ 2 ตำแหน่ง เช่น 45.75' },
-      { key: 'Owner', label: 'ผู้รับผิดชอบหลัก', type: 'lookup', from: 'directory',
+      // ผู้รับผิดชอบหลัก / Site Manager เริ่มบรรทัดใหม่ ไม่ปนกับช่องตัวเลข % (กันกรอกผิดช่อง)
+      { key: 'Owner', label: 'ผู้รับผิดชอบหลัก', type: 'lookup', from: 'directory', newRow: true,
         allowEmpty: true, labelWith: 'Position', searchable: true,
         placeholder: 'พิมพ์ชื่อเพื่อค้นหา',
         help: 'เลือกจากทะเบียนบุคลากร แสดงตอนกดดูรายละเอียดโครงการ' },
@@ -72,7 +73,7 @@ export const SCHEMA = {
         placeholder: 'Project Manager',
         help: 'เว้นว่าง = "Project Manager" · เปลี่ยนเป็นคำอื่นได้ เช่น ผู้จัดการโครงการ' },
       // SharePoint คอลัมน์ SiteManager + SiteManagerTitle (ข้อความบรรทัดเดียวทั้งคู่)
-      { key: 'SiteManager', label: 'Site Manager', type: 'lookup', from: 'directory',
+      { key: 'SiteManager', label: 'Site Manager', type: 'lookup', from: 'directory', newRow: true,
         allowEmpty: true, labelWith: 'Position', searchable: true,
         placeholder: 'พิมพ์ชื่อเพื่อค้นหา',
         help: 'เลือกจากทะเบียนบุคลากร แสดงบนการ์ดโครงการหน้าแรกคู่กับผู้รับผิดชอบหลัก' },
