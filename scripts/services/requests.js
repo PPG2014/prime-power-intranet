@@ -592,7 +592,19 @@ export async function stalledAdvance(req, steps) {
   const cur = +req.CurrentStep || 1;
   const all = steps && steps.length ? steps : await loadResolved((await stepsOf(reqCode(req))).map((x) => ({ ...x })), req);
   const step = all.find((s) => +s.StepOrder === cur);
-  if (!step || !stepProgress(step, parseLog(req.ApprovalLog)).done) return null;
+  const log = parseLog(req.ApprovalLog);
+  if (!step) {
+    // ค้างที่ลำดับที่ไม่อยู่ในเส้นทางของคำขอนี้แล้ว (แก้เส้นทางทีหลัง / ไม่เข้าเงื่อนไข เช่น ประเภทงานซ่อม)
+    // → ไปลำดับถัดไปที่ใช้กับคำขอนี้ · ไม่มีแล้วและทุกลำดับก่อนหน้าผ่านครบ = ปิดเป็นอนุมัติแล้ว
+    const route = (await buildRoute(req)).route;
+    const next = nextStepAfter(all, cur, route);
+    if (next) return { step: next, fields: { ...flowFieldsFor(route, next), CurrentStep: next, Status: 'รออนุมัติ' } };
+    const inRoute = new Set(route.map((r) => r.step));
+    const pending = all.filter((s) => +s.StepOrder < cur && (inRoute.has(+s.StepOrder) || !isOptionalStep(s))
+      && !stepProgress(s, log).done);
+    return pending.length ? null : { step: 0, fields: { Status: 'อนุมัติแล้ว', PAState: 'DONE' } };
+  }
+  if (!stepProgress(step, log).done) return null;
   const route = (await buildRoute(req)).route;
   const next = nextStepAfter(all, cur, route);
   return next

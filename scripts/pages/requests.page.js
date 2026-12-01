@@ -804,6 +804,9 @@ async function openRequest(req) {
 
   // สถานะของแต่ละลำดับนับเฉพาะรอบล่าสุด (หลังการยื่นใหม่ครั้งล่าสุด) ส่วนประวัติยังแสดงครบ
   const lastRound = log.map((l) => l.action).lastIndexOf('ยื่นใหม่');
+  // ค้างที่ลำดับที่ไม่มีในเส้นทางของคำขอนี้ (ไม่มีใครต้องอนุมัติ แต่สถานะยังรออนุมัติ)
+  const orphan = req.Status === 'รออนุมัติ' && steps.length && !steps.some((s) => +s.StepOrder === cur)
+    ? `<div class="tl-people tl-stuck">⚠ คำขอค้างอยู่ที่ลำดับ ${cur} ซึ่งไม่อยู่ในเส้นทางอนุมัติของคำขอนี้แล้ว (อาจแก้เส้นทางหลังยื่น หรือไม่เข้าเงื่อนไข) จึงไม่มีผู้อนุมัติ — แจ้งแอดมินกด ↻ ส่งแจ้งอนุมัติใหม่ ระบบจะเลื่อนไปลำดับถัดไป หรือปิดเป็น "อนุมัติแล้ว" ถ้าครบทุกลำดับแล้ว</div>` : '';
   const timeline = steps.map((s) => {
     const n = +s.StepOrder;
     const acts = log.filter((l) => l.step === n);
@@ -876,7 +879,7 @@ async function openRequest(req) {
           </div>
           <div class="rq-timeline">
             <h4>เส้นทางอนุมัติ</h4>
-            ${timeline || noRouteBox(req.FormCode)}
+            ${timeline || noRouteBox(req.FormCode)}${orphan}
           </div>
         </div>
 
