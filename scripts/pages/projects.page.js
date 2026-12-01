@@ -408,8 +408,9 @@ function projectRow(p) {
     <div class="rpx-id">
       <div class="rpx-code"><span class="rpx-chip">${esc(p.ProjectCode || '—')}</span><span class="rpx-st st${stIdx(p.Status) + 1}">${esc(p.Status || '—')}</span></div>
       <div class="rpx-name">${esc(p.Title)}</div>
-      <div class="rpx-meta">👤 ${esc(p.Owner || '—')} · ${p.Capacity ? `${Number(p.Capacity).toLocaleString('th-TH')} kWp` : '— kWp'}</div>
-      <div class="rpx-meta">${esc(thDate(p.StartDate))} – <b class="${od ? 'rpx-red' : ''}">${esc(thDate(p.EndDate))}</b></div>
+      <div class="rpx-meta">👤 ${esc(ownerLabelOf(p))}: ${esc(p.Owner || '—')}</div>
+      ${p.SiteManager ? `<div class="rpx-meta">🦺 ${esc(siteLabelOf(p))}: ${esc(p.SiteManager)}</div>` : ''}
+      <div class="rpx-meta">${p.Capacity ? `${Number(p.Capacity).toLocaleString('th-TH')} kWp` : '— kWp'} · ${esc(thDate(p.StartDate))} – <b class="${od ? 'rpx-red' : ''}">${esc(thDate(p.EndDate))}</b></div>
     </div>
     <div class="rpx-bars">
       ${rpxBar('แผน', p.PlanProgress, 'plan')}
@@ -514,7 +515,7 @@ function exportAll(rows, label) {
               <div><b>${esc(p.ProjectCode || '')}</b> ${esc(p.Title)}</div>
               <div class="rpx-health ${h.cls}"><span aria-hidden="true">${h.icon}</span> ${esc(h.text)}${
                 overdueDays(p) && variance(p).diff < 0 ? ` · ช้ากว่าแผน ${(-variance(p).diff).toFixed(2)}%` : ''}
-                <span class="rpx-meta">· 👤 ${esc(p.Owner || '—')}</span></div>
+                <span class="rpx-meta">· 👤 ${esc(ownerLabelOf(p))}: ${esc(p.Owner || '—')}${p.SiteManager ? ` · 🦺 ${esc(siteLabelOf(p))}: ${esc(p.SiteManager)}` : ''}</span></div>
             </li>`;
           }).join('')}</ol>`
             : '<div class="rpx-allgood">✓ ไม่มีโครงการที่เกินกำหนดหรือช้ากว่าแผนเกิน 5%</div>'}
