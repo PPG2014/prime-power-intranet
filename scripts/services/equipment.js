@@ -250,6 +250,27 @@ export async function applyEqStatus(req, status) {
   return { updated, missing };
 }
 
+/**
+ * แบบฟอร์มแจ้งซ่อม (เครื่องมือวัด/เครื่องมือช่าง): อัปเดตสถานะงานซ่อม → ปรับสถานะเครื่องมือในทะเบียน
+ *   ส่งสอบเทียบ = ส่ง Calibration · ตัดจำหน่าย = จำหน่าย / ตัดออก
+ *   ปิดงาน = กลับไปใช้งาน (มีผู้ถือ = อยู่ระหว่างใช้งาน · ไม่มี = พร้อมใช้งาน) · สถานะอื่นระหว่างซ่อม = ส่งซ่อม
+ * คืน { code, status } ที่ปรับแล้ว · ไม่พบรหัส = { missing: code }
+ */
+export async function applyRepairEq(code, status, tr) {
+  const rows = await equipment({ fresh: true });
+  const e = findEq(rows, code);
+  if (!e) return { missing: clean(code) };
+  let next;
+  if (status === tr.done) next = holderOf(e) ? EQ_INUSE : EQ_READY;
+  else if (status === tr.cancel) next = 'จำหน่าย / ตัดออก';
+  else if (/สอบเทียบ|Cal/i.test(status)) next = 'ส่ง Calibration';
+  else if (status === tr.notify) next = 'ส่งซ่อม';          // พร้อมใช้แล้วแต่ยังไม่คืน → คงสถานะซ่อมจนปิดงาน
+  else next = 'ส่งซ่อม';
+  if (clean(e.Status) !== next) await update(EQ_LIST, e.id, { Status: next });
+  clearDataCache(EQ_LIST);
+  return { code: eqCode(e), status: next };
+}
+
 /* ───────── นำเข้าจากไฟล์ Excel (ทะเบียนเครื่องมือและอุปกรณ์) ───────── */
 
 /** หัวคอลัมน์ในไฟล์ → ช่องใน List Equipment */

@@ -231,8 +231,72 @@ export const TRACK_STATUS = {
     done: 'ส่งมอบแล้ว', cancel: 'ยกเลิก' },
 };
 export const trackOf = (code) => TRACK_STATUS[String(code || '').trim().toUpperCase()] || null;
+
+/* ───── แบบฟอร์มแจ้งซ่อม (FM-ADM-007): สถานะงานซ่อมแยกตาม "ประเภทงานซ่อม" ที่ผู้แจ้งเลือก ─────
+ * ผู้อนุมัติทุกลำดับ (และแอดมิน) อัปเดตได้ทั้งระหว่าง/หลังอนุมัติ · done = ปิดคำขอเป็นเสร็จสิ้น · cancel = ปิดเป็นยกเลิก
+ * needNote = ต้องพิมพ์เหตุผล · notify = แจ้งผู้แจ้งทาง Teams ให้ตรวจรับ · tones = สีของแต่ละสถานะ
+ * เครื่องมือวัด/เครื่องมือช่าง (eq) เลือกรหัสเครื่องมือจากทะเบียน แล้วปรับสถานะในทะเบียนให้อัตโนมัติ */
+export const REPAIR_CODE = 'FM-ADM-007';
+const repairTrack = (kind, label, rows, extra = {}) => ({
+  kind, icon: '🔧', label: 'สถานะงานซ่อม', typeLabel: label, when: true,
+  statuses: rows.map((r) => r[0]), tones: Object.fromEntries(rows.map((r) => [r[0], r[1]])), ...extra,
+});
+export const REPAIR_TRACKS = {
+  it: repairTrack('it', 'คอมพิวเตอร์/อุปกรณ์ IT', [
+    ['รับเรื่องแล้ว', 'recv'], ['ตรวจเช็คอาการ', 'check'], ['รออะไหล่/สั่งซื้อ', 'wait'], ['ส่งซ่อมศูนย์/เคลมประกัน', 'ext'],
+    ['ให้ยืมเครื่องสำรอง', 'spare'], ['กำลังซ่อม/ติดตั้ง', 'work'], ['พักงาน', 'pause'], ['ซ่อมเสร็จ รอตรวจรับ', 'ready'],
+    ['ปิดงาน', 'close'], ['ซ่อมไม่ได้ – เสนอเปลี่ยนเครื่อง', 'fail']],
+  { done: 'ปิดงาน', cancel: 'ซ่อมไม่ได้ – เสนอเปลี่ยนเครื่อง', notify: 'ซ่อมเสร็จ รอตรวจรับ',
+    needNote: ['พักงาน', 'ซ่อมไม่ได้ – เสนอเปลี่ยนเครื่อง'] }),
+  tools: repairTrack('tools', 'เครื่องมือวัด/เครื่องมือช่าง', [
+    ['รับเครื่องมือแล้ว', 'recv'], ['ตรวจสอบอาการ', 'check'], ['ส่งซ่อมผู้ผลิต/ตัวแทน', 'ext'], ['ส่งสอบเทียบ (Cal)', 'spare'],
+    ['รออะไหล่', 'wait'], ['กำลังซ่อม', 'work'], ['พักงาน', 'pause'], ['พร้อมใช้ รอรับคืน', 'ready'],
+    ['ส่งคืนแล้ว/ปิดงาน', 'close'], ['ซ่อมไม่ได้ – ตัดจำหน่าย', 'fail']],
+  { done: 'ส่งคืนแล้ว/ปิดงาน', cancel: 'ซ่อมไม่ได้ – ตัดจำหน่าย', notify: 'พร้อมใช้ รอรับคืน', eq: true,
+    needNote: ['พักงาน', 'ซ่อมไม่ได้ – ตัดจำหน่าย'] }),
+  building: repairTrack('building', 'อาคาร-สถานที่', [
+    ['รับเรื่องแล้ว', 'recv'], ['เข้าตรวจหน้างาน', 'check'], ['รอวัสดุ/จัดซื้อ', 'wait'], ['รอผู้รับเหมา', 'ext'],
+    ['กำลังซ่อม', 'work'], ['พักงาน', 'pause'], ['ซ่อมเสร็จ รอตรวจรับ', 'ready'], ['ปิดงาน', 'close'], ['ซ่อมไม่ได้/ยกเลิก', 'fail']],
+  { done: 'ปิดงาน', cancel: 'ซ่อมไม่ได้/ยกเลิก', notify: 'ซ่อมเสร็จ รอตรวจรับ', needNote: ['พักงาน', 'ซ่อมไม่ได้/ยกเลิก'] }),
+  other: repairTrack('other', 'อื่นๆ', [
+    ['รับเรื่องแล้ว', 'recv'], ['ตรวจสอบ', 'check'], ['รอของ/จัดซื้อ', 'wait'], ['ส่งต่อผู้รับผิดชอบอื่น', 'ext'],
+    ['กำลังดำเนินการ', 'work'], ['พักงาน', 'pause'], ['เสร็จแล้ว รอตรวจรับ', 'ready'], ['ปิดงาน', 'close'], ['ดำเนินการไม่ได้/ยกเลิก', 'fail']],
+  { done: 'ปิดงาน', cancel: 'ดำเนินการไม่ได้/ยกเลิก', notify: 'เสร็จแล้ว รอตรวจรับ', needNote: ['พักงาน', 'ดำเนินการไม่ได้/ยกเลิก'] }),
+};
+// ใช้กับแท็บ/ตัวกรอง (ไม่รู้ประเภทงานซ่อม): รวมทุกสถานะ · ปิดงาน/ยกเลิกตามชุดของแต่ละใบ (trackFor)
+TRACK_STATUS[REPAIR_CODE] = { icon: '🔧', label: 'สถานะงานซ่อม', variants: true,
+  statuses: [...new Set(Object.values(REPAIR_TRACKS).flatMap((t) => t.statuses))],
+  tones: Object.assign({}, ...Object.values(REPAIR_TRACKS).map((t) => t.tones)) };
+
+/** ประเภทงานซ่อมของคำขอ → it / tools / building / other (อ่านช่อง repair_type หรือค่าตัวเลือกที่ตรงชื่อประเภท) */
+export function repairKind(req) {
+  let v = {};
+  try { v = JSON.parse((req && req.FormData) || '{}') || {}; } catch (e) { v = {}; }
+  const txt = (x) => (Array.isArray(x) ? x.map(txt).join(', ')
+    : x && typeof x === 'object' ? String(x.Title || x.LookupValue || x.Value || '') : String(x ?? '')).trim();
+  const of = (t) => (/คอมพิวเตอร์|อุปกรณ์\s*IT/i.test(t) ? 'it' : /เครื่องมือวัด|เครื่องมือช่าง/.test(t) ? 'tools'
+    : /^อาคาร\s*-\s*สถานที่$/.test(t) ? 'building' : '');
+  const direct = txt(v.repair_type);
+  if (direct) return of(direct) || (/อาคาร|สถานที่/.test(direct) ? 'building' : 'other');
+  // ไม่มีช่อง repair_type: หาค่าที่ตรงชื่อประเภทแบบเป๊ะ (ไม่ใช้คำว่า "อาคาร" ลอย ๆ เพราะชื่อโครงการ/หน้างานอาจมีคำนี้)
+  const exact = /^(คอมพิวเตอร์\s*\/\s*อุปกรณ์\s*IT|อุปกรณ์\s*เครื่องมือวัด\s*\/\s*เครื่องมือช่าง|อาคาร\s*-\s*สถานที่)$/i;
+  for (const x of Object.values(v)) {
+    const t = txt(x);
+    if (exact.test(t)) return of(t);
+  }
+  return 'other';
+}
+
+/** ชุดสถานะของคำขอนี้ (แบบฟอร์มแจ้งซ่อม = ตามประเภทงานซ่อม) · ไม่มี = null */
+export function trackFor(req) {
+  const t = trackOf(reqCode(req) || (req && req.FormCode));
+  return t && t.variants ? REPAIR_TRACKS[repairKind(req)] : t;
+}
+/** class สีของสถานะ (แบบฟอร์มแจ้งซ่อมใช้สีตามความหมาย ฟอร์มอื่นใช้ลำดับ) */
+export const trackTone = (tr, st) => (tr && tr.tones && tr.tones[st] ? `rp-${tr.tones[st]}` : `tk-${tr ? tr.statuses.indexOf(st) : -1}`);
+
 /** สถานะที่ใช้ได้ของคำขอนี้ (ใบขอสั่งซื้อ = สถานะจัดซื้อ) */
-const statusListOf = (req) => (trackOf(reqCode(req) || (req && req.FormCode)) || {}).statuses || PURCHASE_STATUSES;
+const statusListOf = (req) => (trackFor(req) || {}).statuses || PURCHASE_STATUSES;
 
 /** บันทึกล่าสุดที่เปลี่ยนสถานะจัดซื้อ/สถานะงาน { status, by } · ไม่มีคืน null */
 const lastPurchase = (req) => {
@@ -736,7 +800,7 @@ export async function decide(req, steps, { action, by, note = '', slip = null, s
     // ฝ่ายจัดซื้อ: บันทึกสถานะไว้ในประวัติ · "ส่งของแล้ว" = ปิดคำขอ
     // "ส่งของแล้ว" = ปิดเป็นเสร็จสิ้น · "Cancel" = ปิดเป็นยกเลิก (note อาจมีหมายเหตุต่อท้ายด้วย " — ")
     const st = String(note).split(' — ')[0].trim();
-    const tr = trackOf(reqCode(req) || req.FormCode);
+    const tr = trackFor(req);
     if (tr ? st === tr.done : st === PURCHASE_DONE) { patch.Status = 'เสร็จสิ้น'; patch.PAState = 'DONE'; }
     if (tr ? tr.cancel && st === tr.cancel : st === PURCHASE_CANCEL) { patch.Status = 'ยกเลิก'; patch.PAState = 'DONE'; }
     // สถานะที่ถือเป็นการอนุมัติ (เช่น คิวติดตั้ง: อนุมัติ / แก้ไขวันติดตั้ง) → คำขอที่ยังรออยู่เป็น "อนุมัติแล้ว"
