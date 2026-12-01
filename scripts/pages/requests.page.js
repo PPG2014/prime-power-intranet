@@ -7,7 +7,7 @@ import { thaiDateShort, thaiDateTime } from '../utils/format.js';
 import { openModal, closeModal } from '../components/modal.js';
 import { uploadFile, fileSize, fileKind, formFolder } from '../services/photos.js';
 import { stepsOf, stepDiag, roleOnRequest, applicableSteps, parseLog, decide, loadResolved, buildRoute, flowFieldsFor,
-  PURCHASE_ACTION, PURCHASE_DONE, PURCHASE_CANCEL, PURCHASE_STATUSES, purchaseStatusOf, purchaseStatusBy, stepProgress, slipOf, trackOf, reqCode } from '../services/requests.js';
+  PURCHASE_ACTION, PURCHASE_DONE, PURCHASE_CANCEL, PURCHASE_STATUSES, purchaseStatusOf, purchaseStatusBy, stepProgress, slipOf, trackOf, trackFor, trackTone, reqCode } from '../services/requests.js';
 import { isPR, renderPR, prFontsReady, mapSignatures, openPRWindow, thaiNumDate } from '../templates/pr-fm-pur-004.js';
 import { prValues, normPR, todayISO, findDuplicatePR, duplicateMessage } from '../services/pr.js';
 import { isCarRequest, dataOf as carData, spanOf, spanText, carPlates, plateClash, changePlate, cancelCar, returnCar, mapLink, CAR_PLACE, localDay } from '../services/car.js';
@@ -299,9 +299,9 @@ function requestRow(req, opts = {}) {
         ${opts.showRequester ? `<span class="rq-by">${esc(req.RequesterName || '')}</span>` : ''}
         ${(() => {   // สถานะจัดซื้อ + เลข PR อยู่ด้วยกันชิดขวา (สถานะอยู่หน้าเลข PR)
     const who = purchaseStatusBy(req);
-    const tr = trackOf(req.FormCode);
+    const tr = trackFor(req);
     const st = purchaseStatusOf(req);
-    const buy = st ? `<span class="rq-pstatus ${tr ? `rq-track tk-${tr.statuses.indexOf(st)}` : 'rq-buy'}">${tr ? tr.icon : '📦'} ${esc(st)}${who ? ` <span class="rq-buy-by">โดย ${esc(who)}</span>` : ''}</span>` : '';
+    const buy = st ? `<span class="rq-pstatus ${tr ? `rq-track ${trackTone(tr, st)}` : 'rq-buy'}">${tr ? tr.icon : '📦'} ${esc(st)}${who ? ` <span class="rq-buy-by">โดย ${esc(who)}</span>` : ''}</span>` : '';
     const prNo = isPR(req.FormCode) && prValues(req).pr_no ? `<span class="rq-pstatus rq-prno-chip">PR ${esc(prValues(req).pr_no)}</span>` : '';
     return buy || prNo ? `<span class="rq-prgrp">${buy}${prNo}</span>` : '';
   })()}
@@ -418,7 +418,9 @@ export async function render(ctx) {
   const isPRTab = !!shownGroup && isPR(shownGroup.code);
   // แถบกรองสถานะ: ใบขอสั่งซื้อ = สถานะจัดซื้อ · แบบฟอร์มที่มีสถานะติดตามงาน (เช่น ค่าแรงผู้รับเหมา)
   const shownTrack = shownGroup ? trackOf(shownGroup.code) : null;
-  const pFilters = isPRTab ? PURCHASE_FILTERS : shownTrack ? shownTrack.statuses : [];
+  // แบบฟอร์มแจ้งซ่อม: สถานะต่างกันตามประเภทงานซ่อม → แสดงเฉพาะสถานะที่มีใช้อยู่ในใบของแท็บนี้
+  const pFilters = isPRTab ? PURCHASE_FILTERS : shownTrack ? (shownTrack.variants
+    ? shownTrack.statuses.filter((x) => shownGroup.rows.some((r) => purchaseStatusOf(r) === x)) : shownTrack.statuses) : [];
   const reviewPStatus = pFilters.includes(state.reviewPStatus) ? state.reviewPStatus : '';
   const isNeedTab = !!shownGroup && NEED_DATE_FORMS.includes(shownGroup.code);
   const reviewNeed = isNeedTab ? (state.reviewNeed || '') : '';
@@ -497,7 +499,7 @@ export async function render(ctx) {
                 <button data-rqpst="" aria-pressed="${!reviewPStatus}">ทั้งหมด</button>
                 ${pFilters.map((x, i) => {
                   const n = shownGroup.rows.filter((r) => purchaseStatusOf(r) === x).length;
-                  return `<button data-rqpst="${esc(x)}" class="${shownTrack ? `tk-${i}` : x === PURCHASE_CANCEL ? 'st-red' : ''}" aria-pressed="${x === reviewPStatus}">${esc(x)} <b>${n}</b></button>`;
+                  return `<button data-rqpst="${esc(x)}" class="${shownTrack ? (shownTrack.tones ? trackTone(shownTrack, x) : `tk-${i}`) : x === PURCHASE_CANCEL ? 'st-red' : ''}" aria-pressed="${x === reviewPStatus}">${esc(x)} <b>${n}</b></button>`;
                 }).join('')}
               </div>` : ''}${isNeedTab ? `<div class="rq-stfilter rq-nfilter" role="group" aria-label="กรองตามวันที่ต้องใช้เงิน">
                 <span class="rq-pf-label" title="นับเฉพาะคำขอที่ยังไม่อนุมัติ (รออนุมัติ / ส่งกลับแก้ไข)">📅 วันที่ต้องใช้เงิน</span>
@@ -804,6 +806,9 @@ async function openRequest(req) {
 
   // สถานะของแต่ละลำดับนับเฉพาะรอบล่าสุด (หลังการยื่นใหม่ครั้งล่าสุด) ส่วนประวัติยังแสดงครบ
   const lastRound = log.map((l) => l.action).lastIndexOf('ยื่นใหม่');
+  // ค้างที่ลำดับที่ไม่มีในเส้นทางของคำขอนี้ (ไม่มีใครต้องอนุมัติ แต่สถานะยังรออนุมัติ)
+  const orphan = req.Status === 'รออนุมัติ' && steps.length && !steps.some((s) => +s.StepOrder === cur)
+    ? `<div class="tl-people tl-stuck">⚠ คำขอค้างอยู่ที่ลำดับ ${cur} ซึ่งไม่อยู่ในเส้นทางอนุมัติของคำขอนี้แล้ว (อาจแก้เส้นทางหลังยื่น หรือไม่เข้าเงื่อนไข) จึงไม่มีผู้อนุมัติ — แจ้งแอดมินกด ↻ ส่งแจ้งอนุมัติใหม่ ระบบจะเลื่อนไปลำดับถัดไป หรือปิดเป็น "อนุมัติแล้ว" ถ้าครบทุกลำดับแล้ว</div>` : '';
   const timeline = steps.map((s) => {
     const n = +s.StepOrder;
     const acts = log.filter((l) => l.step === n);
@@ -849,7 +854,7 @@ async function openRequest(req) {
             ? ' <span class="tl-nosig" title="อนุมัติจากการ์ด Teams/อีเมล จึงไม่มีลายเซ็นในขั้นนี้">⚠ ไม่มีลายเซ็น</span>' : ''}<br><span class="tl-when">${esc(thaiDateTime(a.at))}${
             tookMap.has(a.at + '|' + a.by) ? ` · ${esc(took(tookMap.get(a.at + '|' + a.by)))}` : ''}</span>
           ${a.note ? (a.action === PURCHASE_ACTION || (a.action === 'ข้าม' && /จัดซื้อ/.test(a.note))
-            ? `<div class="tl-note tl-note-buy"><span class="tl-note-h">${trackOf(req.FormCode) ? `${trackOf(req.FormCode).icon} ${trackOf(req.FormCode).label}` : '📦 สถานะจัดซื้อ'}</span>${esc(a.note)}</div>`
+            ? `<div class="tl-note tl-note-buy"><span class="tl-note-h">${trackFor(req) ? `${trackFor(req).icon} ${trackFor(req).label}` : '📦 สถานะจัดซื้อ'}</span>${esc(a.note)}</div>`
             : `<div class="tl-note"><span class="tl-note-h">💬 ความเห็นผู้อนุมัติ</span>${esc(a.note)}</div>`) : ''}${movedNote(a.by, a.at)}</div>`).join('')}
       </div></div>`;
   }).join('') + carTimeline(log);
@@ -876,7 +881,7 @@ async function openRequest(req) {
           </div>
           <div class="rq-timeline">
             <h4>เส้นทางอนุมัติ</h4>
-            ${timeline || noRouteBox(req.FormCode)}
+            ${timeline || noRouteBox(req.FormCode)}${orphan}
           </div>
         </div>
 
@@ -1169,29 +1174,44 @@ async function viewSlip(s, req, onReslip = null) {
 
 /* ───── สถานะติดตามงาน (เช่น ค่าแรงผู้รับเหมา: Approved / Hold / Re-Check / Send for Approve / Payment) ───── */
 /** ใครอัปเดตได้: แอดมิน · ฝ่ายที่ติดตามแบบฟอร์มนี้ (เช่น บัญชีและการเงิน) · คนในเส้นทางอนุมัติของคำขอนี้ */
-const canTrack = (req, role) => !!trackOf(req.FormCode)
+const canTrack = (req, role) => !!trackFor(req)
   && (state.isAdmin || watchForms.includes(req.FormCode) || role.isInvolved)
   && !['ยกเลิก', 'ไม่อนุมัติ'].includes(String(req.Status || '').trim());
 
 function trackBox(req, role) {
   if (!canTrack(req, role)) return '';
-  const tr = trackOf(req.FormCode);
+  const tr = trackFor(req);
   const nowSt = purchaseStatusOf(req);
   return `
     <div class="rq-action rq-purchase rq-trackbox">
-      <h4>${tr.icon} อัปเดต${esc(tr.label)}${nowSt ? ` <span class="rq-pstatus rq-track tk-${tr.statuses.indexOf(nowSt)}">ปัจจุบัน: ${esc(nowSt)}</span>` : ''}</h4>
+      <h4>${tr.icon} อัปเดต${esc(tr.label)}${tr.typeLabel ? ` <span class="dim">(${esc(tr.typeLabel)})</span>` : ''}${nowSt ? ` <span class="rq-pstatus rq-track ${trackTone(tr, nowSt)}">ปัจจุบัน: ${esc(nowSt)}</span>` : ''}</h4>
       <div class="tk-pick" role="radiogroup" aria-label="${esc(tr.label)}">
-        ${tr.statuses.map((x, i) => `<label class="tk-opt tk-${i}"><input type="radio" name="tk-st" value="${esc(x)}" ${x === nowSt ? 'checked' : ''}> ${esc(x)}</label>`).join('')}
+        ${tr.statuses.map((x) => `<label class="tk-opt ${trackTone(tr, x)}"><input type="radio" name="tk-st" value="${esc(x)}" ${x === nowSt ? 'checked' : ''}> ${esc(x)}</label>`).join('')}
       </div>
       ${tr.dated ? installDates(req, tr) : ''}
-      <label class="rq-note-label" for="tk-note">Note <span class="dim">(ไม่บังคับ · ใส่ได้ทุกสถานะ)</span></label>
-      <textarea id="tk-note" rows="2" maxlength="500" placeholder="${tr.dated ? 'รายละเอียดเพิ่มเติม เช่น ทีมที่เข้าติดตั้ง · เหตุผลที่เลื่อนวัน · เหตุผลที่ยกเลิก' : 'รายละเอียดเพิ่มเติม เช่น เหตุผลที่ Hold · สิ่งที่ต้อง Re-Check · วันที่จ่าย'}"></textarea>
+      ${tr.eq ? repairEqPicker(req) : ''}
+      ${tr.when ? `<label class="rq-note-label" for="tk-when">วันนัด / วันที่ดำเนินการ <span class="dim">(ไม่บังคับ)</span></label>
+      <input type="date" id="tk-when" class="tk-when">` : ''}
+      <label class="rq-note-label" for="tk-note">${tr.needNote ? 'หมายเหตุ' : 'Note'} <span class="dim">(${tr.needNote
+        ? `จำเป็นเมื่อเลือก ${esc(tr.needNote.join(' / '))}` : 'ไม่บังคับ · ใส่ได้ทุกสถานะ'})</span></label>
+      <textarea id="tk-note" rows="2" maxlength="500" placeholder="${tr.dated ? 'รายละเอียดเพิ่มเติม เช่น ทีมที่เข้าติดตั้ง · เหตุผลที่เลื่อนวัน · เหตุผลที่ยกเลิก'
+        : tr.kind ? 'รายละเอียด เช่น สาเหตุที่พบ · สิ่งที่ซ่อม/เปลี่ยน · ชื่อร้าน/ศูนย์ซ่อม · เหตุผลที่พักงาน'
+          : 'รายละเอียดเพิ่มเติม เช่น เหตุผลที่ Hold · สิ่งที่ต้อง Re-Check · วันที่จ่าย'}"></textarea>
       <div class="field-error" id="tk-err" hidden></div>
       <div class="rq-buttons tk-buttons">
-        <span class="dim">บันทึกในประวัติของคำขอ${tr.done ? ` · เลือก "${esc(tr.done)}" = ปิดคำขอ (เสร็จสิ้น)` : ''}${tr.cancel ? ` · "${esc(tr.cancel)}" = ปิดคำขอ (ยกเลิก)` : ''}</span>
+        <span class="dim">บันทึกในประวัติของคำขอ${tr.done ? ` · เลือก "${esc(tr.done)}" = ปิดคำขอ (เสร็จสิ้น)` : ''}${tr.cancel ? ` · "${esc(tr.cancel)}" = ปิดคำขอ (ยกเลิก)` : ''}${
+          tr.notify ? ` · "${esc(tr.notify)}" = แจ้งผู้แจ้งทาง Teams` : ''}</span>
         <button class="btn btn-primary" id="tk-save">💾 บันทึกสถานะ</button>
       </div>
     </div>`;
+}
+
+/** แบบฟอร์มแจ้งซ่อม (เครื่องมือวัด/เครื่องมือช่าง): เลือกรหัสเครื่องมือจากทะเบียน → ปรับสถานะในทะเบียนให้อัตโนมัติ */
+function repairEqPicker(req) {
+  const cur = String(prValues(req).repair_eq || '').trim();
+  return `<label class="rq-note-label" for="tk-eq">เครื่องมือที่ซ่อม (รหัสในทะเบียน) <span class="dim">— สถานะในทะเบียนเครื่องมือเปลี่ยนเป็น ส่งซ่อม / ส่ง Calibration ให้อัตโนมัติ และกลับเป็นพร้อมใช้เมื่อปิดงาน</span></label>
+      <input id="tk-eq" list="tk-eq-dl" autocomplete="off" value="${esc(cur)}" placeholder="พิมพ์รหัสหรือชื่อเครื่องมือ เช่น MT-CDMM-019">
+      <datalist id="tk-eq-dl"></datalist>`;
 }
 
 /** คิวงานติดตั้ง PPE: กำหนดวันติดตั้ง (แสดงเมื่อเลือก อนุมัติ / แก้ไขวันติดตั้ง) */
@@ -1216,7 +1236,16 @@ function bindTrack(req, steps, role) {
   const err = $('#tk-err');
   const fail = (m) => { err.textContent = m; err.hidden = false; };
   // คิวงานติดตั้ง: เลือกสถานะที่ต้องกำหนดวัน → แสดงช่องวันที่ · อนุมัติ = ภายในช่วงที่ขอ · แก้ไข = วันใหม่ที่เข้าติดตั้งได้
-  const trk = trackOf(req.FormCode);
+  const trk = trackFor(req);
+  // แจ้งซ่อม (เครื่องมือ): โหลดรายการเครื่องมือจากทะเบียนให้เลือก
+  const eqIn = $('#tk-eq');
+  if (eqIn) {
+    import('../services/equipment.js').then(async ({ equipment, eqCode, eqLabel }) => {
+      const rows = await equipment().catch(() => []);
+      const dl = $('#tk-eq-dl');
+      if (dl) dl.innerHTML = rows.map((e) => `<option value="${esc(eqCode(e))}">${esc(eqLabel(e))}</option>`).join('');
+    });
+  }
   const dates = $('#tk-dates');
   if (dates && trk && trk.dated) {
     const sync = () => {
@@ -1234,7 +1263,12 @@ function bindTrack(req, steps, role) {
     const text = $('#tk-note').value.trim();
     const cur = purchaseStatusOf(req);
     if (!st) { fail('กรุณาเลือกสถานะ'); return; }
-    const tr = trackOf(req.FormCode);
+    const tr = trackFor(req);
+    // แบบฟอร์มแจ้งซ่อม: สถานะที่ต้องมีเหตุผล · วันนัด · รหัสเครื่องมือ
+    if (tr.needNote && tr.needNote.includes(st) && !text) { fail(`กรุณาพิมพ์เหตุผลในช่องหมายเหตุก่อนเลือก "${st}"`); $('#tk-note').focus(); return; }
+    const whenIn = $('#tk-when');
+    const whenTxt = whenIn && whenIn.value ? `นัด/ดำเนินการ ${thaiDateShort(whenIn.value)}` : '';
+    const eqCodeIn = eqIn ? eqIn.value.trim().split(/\s+[·:]\s+/)[0] : '';
     // คิวงานติดตั้ง: ตรวจวันที่ที่กำหนด + คิวชนกับงานอื่น
     let formPatch = null; let when = '';
     if (tr.dated && tr.dated.includes(st)) {
@@ -1257,14 +1291,46 @@ function bindTrack(req, steps, role) {
       if (st === cur && !text && localDay(prev[IF.okFrom]) === a && localDay(prev[IF.okTo]) === b) {
         fail(`สถานะเป็น "${cur}" และวันที่นี้อยู่แล้ว — เลือกสถานะ/วันอื่น หรือพิมพ์ Note`); return;
       }
-    } else if (st === cur && !text) { fail(`สถานะเป็น "${cur}" อยู่แล้ว — เลือกสถานะอื่น หรือพิมพ์ Note`); return; }
+    } else if (st === cur && !text && !whenTxt && (!eqIn || eqCodeIn === String(prValues(req).repair_eq || '').trim())) {
+      fail(`สถานะเป็น "${cur}" อยู่แล้ว — เลือกสถานะอื่น หรือพิมพ์ Note`); return;
+    }
+    if (tr.eq && eqCodeIn !== String(prValues(req).repair_eq || '').trim()) formPatch = { ...(formPatch || {}), repair_eq: eqCodeIn };
+    if (whenTxt) when = [when, whenTxt].filter(Boolean).join(' · ');
     if (tr.cancel && st === tr.cancel && !confirm(`ยืนยัน "${st}"?\n\nคำขอ ${req.Title} จะถูกปิดเป็น "ยกเลิก" และคืนคิวให้คนอื่นจองได้`)) return;
     if (tr.done && st === tr.done && String(req.Status || '').trim() !== 'เสร็จสิ้น' && !confirm(
       `ยืนยัน "${st}"?\n\nคำขอ ${req.Title} จะถูกปิดเป็น "เสร็จสิ้น"${String(req.Status || '').trim() === 'รออนุมัติ' ? '\n⚠ คำขอนี้ยังอนุมัติไม่ครบทุกลำดับ' : ''}`)) return;
+    if (tr.kind && tr.cancel && st === tr.cancel && !confirm(`ยืนยัน "${st}"?\n\nคำขอ ${req.Title} จะถูกปิดเป็น "ยกเลิก"`)) return;
     btn.disabled = true; btn.textContent = 'กำลังบันทึก…';
+    // แจ้งผู้แจ้งทาง Teams: ขอสิทธิ์ทันทีหลังกด (เผื่อเด้งหน้าต่างขอสิทธิ์ เบราว์เซอร์บล็อกถ้าช้า)
+    const teamsP = tr.notify && st === tr.notify
+      ? import('../services/teams-notify.js').then((m) => m.teamsToken().then((token) => ({ m, token }))).catch((e) => e) : null;
     try {
       const by = me || state.user?.name || '';
       const saved = await decide(req, steps, { action: PURCHASE_ACTION, by, note: [st, when, text].filter(Boolean).join(' — '), formPatch });
+      // แจ้งซ่อม (เครื่องมือวัด/เครื่องมือช่าง): ปรับสถานะเครื่องมือในทะเบียน
+      if (tr.eq) {
+        const code = eqCodeIn || String(prValues(req).repair_eq || '').trim();
+        if (code) {
+          const { applyRepairEq } = await import('../services/equipment.js');
+          const r = await applyRepairEq(code, st, tr).catch((e2) => ({ error: e2.message }));
+          const { toast } = await import('../components/toast.js');
+          if (r.missing) toast(`ไม่พบรหัส ${r.missing} ในทะเบียนเครื่องมือ — สถานะงานซ่อมบันทึกแล้ว`, 'bad');
+          else if (r.error) toast(`อัปเดตทะเบียนเครื่องมือไม่สำเร็จ — ${r.error}`, 'bad');
+          else toast(`ทะเบียนเครื่องมือ ${r.code}: ${r.status}`);
+        }
+      }
+      if (teamsP) {
+        const { toast } = await import('../components/toast.js');
+        try {
+          const t = await teamsP;
+          if (t instanceof Error) throw t;
+          const html = `<p><b>🔧 ${esc(st)}</b> — คำขอ <b>${esc(req.Title || '')}</b></p>
+            <p>${esc(req.SummaryText || req.FormName || '')}<br>อัปเดตโดย: ${esc(by)}${text ? `<br>รายละเอียด: ${esc(text)}` : ''}${whenTxt ? `<br>${esc(whenTxt)}` : ''}</p>
+            <p>กรุณาตรวจสอบ/ตรวจรับงาน หากเรียบร้อยแจ้งผู้ซ่อมให้ปิดงานได้</p>`;
+          const r = await t.m.notifyRequester({ req, html, token: t.token });
+          if (r.sent) toast(`✓ แจ้ง ${req.RequesterName || 'ผู้แจ้ง'} ทาง Teams แล้ว`);
+        } catch (e3) { toast(`บันทึกสถานะแล้ว แต่แจ้งทาง Teams ไม่สำเร็จ — ${e3.message}`, 'bad'); }
+      }
       // ใบยืม-คืน / ใบโอนย้าย: ปรับผู้ใช้งาน โครงการ และสถานะในทะเบียนเครื่องมือ
       if (eqFormKind(reqCode(req) || req.FormCode)) {
         const eq = await applyEqStatus(saved, st).catch((e2) => ({ error: e2.message, updated: [], missing: [] }));

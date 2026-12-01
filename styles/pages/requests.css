@@ -506,9 +506,21 @@
 .tk-2 { --tk: #c53030; --tkbg: #fde8e8; }
 .tk-3 { --tk: #1f5fa8; --tkbg: #e3eefb; }
 .tk-4 { --tk: #6b46c1; --tkbg: #efe9fb; }
+/* สถานะงานซ่อม (FM-ADM-007) สีตามความหมาย */
+.rp-recv  { --tk: #0369a1; --tkbg: #e0f2fe; }
+.rp-check { --tk: #6d28d9; --tkbg: #ede9fe; }
+.rp-wait  { --tk: #b45309; --tkbg: #fef3c7; }
+.rp-ext   { --tk: #c2410c; --tkbg: #ffedd5; }
+.rp-spare { --tk: #0e7490; --tkbg: #cffafe; }
+.rp-work  { --tk: #1d4ed8; --tkbg: #dbeafe; }
+.rp-pause { --tk: #475569; --tkbg: #f1f5f9; }
+.rp-ready { --tk: #15803d; --tkbg: #dcfce7; }
+.rp-close { --tk: #14532d; --tkbg: #bbf7d0; }
+.rp-fail  { --tk: #b91c1c; --tkbg: #fee2e2; }
+.rq-trackbox .tk-when, .rq-trackbox #tk-eq { max-width: 320px; }
 .rq-pstatus.rq-track { color: var(--tk, #44546a); background: var(--tkbg, #eef3f9); }
-.rq-pfilter button[class*="tk-"] { color: var(--tk); }
-.rq-pfilter button[class*="tk-"][aria-pressed="true"] { background: var(--tkbg); border-color: var(--tk); }
+.rq-pfilter button[class*="tk-"], .rq-pfilter button[class*="rp-"] { color: var(--tk); }
+.rq-pfilter button[class*="tk-"][aria-pressed="true"], .rq-pfilter button[class*="rp-"][aria-pressed="true"] { background: var(--tkbg); border-color: var(--tk); }
 .tk-pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
 .tk-opt { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; font-size: 13.5px; background: #fff; color: var(--tk); font-weight: 600; }
 .tk-opt:has(input:checked) { background: var(--tkbg); border-color: var(--tk); }

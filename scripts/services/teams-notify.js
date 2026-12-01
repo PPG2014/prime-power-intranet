@@ -103,3 +103,34 @@ export async function notifySlipPaid({ req, slip, by, note = '', token }) {
   });
   return { sent: true };
 }
+
+/**
+ * แจ้งผู้ยื่นทาง Teams ด้วยข้อความ HTML สั้น ๆ (เช่น งานซ่อมเสร็จ รอตรวจรับ)
+ * คืน { sent: true } / { skipped: 'self' | 'mock' }
+ */
+export async function notifyRequester({ req, html, token }) {
+  if (CONFIG.dataSource === 'mock') return { skipped: 'mock' };
+  const to = String(req.RequesterEmail || '').trim();
+  if (!to) throw new Error('คำขอนี้ไม่มีอีเมลผู้ยื่น');
+  const auth = { Authorization: `Bearer ${token || await teamsToken()}` };
+  const post = async (path, body) => {
+    const res = await graphFetch(G + path, {
+      method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      const t = await res.text().catch(() => '');
+      if (res.status === 403) throw new Error('ยังไม่ได้รับสิทธิ์ส่งข้อความ Teams (Chat.Create, ChatMessage.Send) — แจ้งผู้ดูแล Microsoft 365');
+      throw new Error(`Teams ตอบกลับ ${res.status} ${t.slice(0, 160)}`);
+    }
+    return res.json();
+  };
+  const meRes = await graphFetch(`${G}/me?$select=id,mail,userPrincipalName`, { headers: auth });
+  if (!meRes.ok) throw new Error(`อ่านข้อมูลบัญชีไม่ได้ (${meRes.status})`);
+  const me = await meRes.json();
+  if ([me.mail, me.userPrincipalName].some((x) => x && x.toLowerCase() === to.toLowerCase())) return { skipped: 'self' };
+  const chat = await post('/chats', { chatType: 'oneOnOne', members: [member(me.id), member(to)] });
+  const link = `${location.origin}${location.pathname}#/requests`;
+  await post(`/chats/${chat.id}/messages`, {
+    body: { contentType: 'html', content: `${html}<p><a href="${esc(link)}">เปิดดูคำขอในระบบ Intranet</a></p>` } });
+  return { sent: true };
+}
