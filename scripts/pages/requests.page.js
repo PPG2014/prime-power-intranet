@@ -53,15 +53,21 @@ let calFor = null;    // ปฏิทินของแบบฟอร์มท�
 let watchForms = [];  // ฟอร์มที่ผู้ใช้ติดตามได้ทุกใบตามฝ่าย (ดูอย่างเดียวถ้าไม่ได้อยู่ในเส้นทาง)
 
 /**
- * ฟอร์มที่บุคลากรในฝ่ายหนึ่งดูได้ทุกคำขอเพื่อตรวจสอบสถานะ (กดอนุมัติได้เฉพาะลำดับที่ตัวเองอยู่ในเส้นทาง)
- * ฝ่าย → รหัสฟอร์ม
+ * ฟอร์มที่บุคลากรในฝ่ายหนึ่งดูได้ทุกคำขอ "อย่างเดียว" เพื่อตรวจสอบสถานะ
+ * อนุมัติ/อัปเดตสถานะงานได้เฉพาะคนที่อยู่ในเส้นทางอนุมัติของใบนั้น (และแอดมิน)
+ * ฝ่าย → รหัสฟอร์ม · ลงท้าย * = ทุกฟอร์มที่ขึ้นต้นแบบนี้ (เช่น FM-ACC-* = ทุกแบบฟอร์มฝ่ายบัญชี)
  */
 export const DEPT_WATCH_FORMS = {
-  'ฝ่ายบัญชีและการเงิน': ['FM-ACC-002', 'FM-ACC-003', 'FM-ACC-004'],   // เงินทดรองจ่าย · เงินสำรองโครงการ · ค่าแรงผู้รับเหมา
+  'ฝ่ายบัญชีและการเงิน': ['FM-ACC-*'],                                  // ทุกแบบฟอร์มฝ่ายบัญชี
   'ฝ่ายขายและการตลาด': ['FM-SMD-001'],                                  // ใบจองโซลาร์เซลล์
 };
 /** ขั้นที่ไม่แสดงรายชื่อผู้มีสิทธิ์อนุมัติ (ชื่อขึ้นเมื่อมีคนกดแล้ว) — ขั้นผู้ทบทวนที่ส่งให้ทั้งฝ่าย */
 const HIDE_NAMES_STEP = /ผู้ทบทวน/;
+/** รายการฟอร์มที่ติดตาม (DEPT_WATCH_FORMS) ครอบคลุมรหัสนี้ไหม */
+export const watchesForm = (list, code) => {
+  const c = String(code || '').trim().toUpperCase();
+  return !!c && (list || []).some((w) => (w.endsWith('*') ? c.startsWith(w.slice(0, -1).toUpperCase()) : c === w.toUpperCase()));
+};
 const deptName = (v) => String((v && typeof v === 'object' ? (v.LookupValue ?? v.Title) : v) || '').trim();
 
 /**
@@ -384,7 +390,7 @@ export async function render(ctx) {
 
   // คำขอที่ผู้ใช้เกี่ยวข้องในฐานะผู้อนุมัติ (แอดมินเห็นทุกใบ)
   const toReview = allRequests.filter((r) => {
-    if (seeAll || watchForms.includes(r.FormCode)) return true;
+    if (seeAll || watchesForm(watchForms, reqCode(r) || r.FormCode)) return true;
     const role = roleOnRequest(r, r._steps || [], meIds);
     return role.isInvolved;
   });
@@ -891,7 +897,7 @@ async function openRequest(req) {
           ? '<div class="rq-wait">👁 ดูได้อย่างเดียว · ยังไม่ถึงคิวของคุณ — ระบบจะแจ้งเตือนอีกครั้งเมื่อถึงคิว</div>'
           : (state.isViewer && !state.isAdmin && !role.isInvolved && req.Status === 'รออนุมัติ'
             ? '<div class="rq-wait">👁 ดูได้อย่างเดียว (ผู้บริหาร) · คุณไม่ได้อยู่ในเส้นทางอนุมัติของคำขอนี้</div>'
-            : (!state.isAdmin && !role.isInvolved && watchForms.includes(req.FormCode)
+            : (!state.isAdmin && !role.isInvolved && watchesForm(watchForms, req.FormCode)
               ? '<div class="rq-wait">👁 ดูได้อย่างเดียว · ติดตามสถานะตามฝ่าย — คุณไม่ได้อยู่ในเส้นทางอนุมัติของคำขอนี้</div>' : ''))}
 
         ${trackBox(req, role)}
@@ -1173,9 +1179,9 @@ async function viewSlip(s, req, onReslip = null) {
 }
 
 /* ───── สถานะติดตามงาน (เช่น ค่าแรงผู้รับเหมา: Approved / Hold / Re-Check / Send for Approve / Payment) ───── */
-/** ใครอัปเดตได้: แอดมิน · ฝ่ายที่ติดตามแบบฟอร์มนี้ (เช่น บัญชีและการเงิน) · คนในเส้นทางอนุมัติของคำขอนี้ */
+/** ใครอัปเดตได้: แอดมิน · คนในเส้นทางอนุมัติของคำขอนี้ (ฝ่ายที่ติดตามฟอร์ม = ดูอย่างเดียว) */
 const canTrack = (req, role) => !!trackFor(req)
-  && (state.isAdmin || watchForms.includes(req.FormCode) || role.isInvolved)
+  && (state.isAdmin || role.isInvolved)
   && !['ยกเลิก', 'ไม่อนุมัติ'].includes(String(req.Status || '').trim());
 
 function trackBox(req, role) {
