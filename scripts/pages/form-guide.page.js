@@ -14,7 +14,7 @@ import { isQueueForm } from '../services/booking.js';
 import { isCarForm } from '../services/car.js';
 import { isPR } from '../templates/pr-fm-pur-004.js';
 import { OM_FORMS, OM_PROJECT } from '../services/om.js';
-import { DEPT_WATCH_FORMS, NEED_DATE_FORMS } from './requests.page.js';
+import { DEPT_WATCH_FORMS, NEED_DATE_FORMS, watchesForm } from './requests.page.js';
 import { groupByDepartment } from '../utils/dept.js';
 import { isSolar, SOLAR_FIELDS } from '../services/solar.js';
 
@@ -93,8 +93,8 @@ function systemRules(form, fields) {
   } else if (SIGN_EVERY_STEP.includes(code)) out.push('ผู้อนุมัติต้องลงลายเซ็นทุกขั้นก่อนกดอนุมัติ');
   if (needsSlip(code, form.Title)) out.push('ขั้นสุดท้าย ฝ่ายการเงิน <b>แนบสลิปโอนเงิน</b> แล้วปิดงาน ผู้ยื่นได้รับแจ้งพร้อมสลิป');
   if (NEED_DATE_FORMS.includes(code)) out.push(`หน้าติดตามสถานะแสดงวันที่ต้องใช้เงิน: <b class="fg-due">ถึงกำหนด/เลยกำหนด = แดง</b> · <b class="fg-soon">อีก 1–3 วัน = เหลือง</b> · เกิน 3 วัน = เทา และกดกรองได้`);
-  const watch = Object.entries(DEPT_WATCH_FORMS).filter(([, codes]) => codes.includes(code)).map(([d]) => d);
-  if (watch.length) out.push(`${esc(watch.join(', '))} เห็นคำขอของฟอร์มนี้ทุกใบเพื่อตรวจสอบ (กดอนุมัติได้เฉพาะคนที่อยู่ในเส้นทาง)`);
+  const watch = Object.entries(DEPT_WATCH_FORMS).filter(([, codes]) => watchesForm(codes, code)).map(([d]) => d);
+  if (watch.length) out.push(`${esc(watch.join(', '))} เห็นคำขอของฟอร์มนี้ทุกใบแบบดูอย่างเดียว (อนุมัติ/อัปเดตสถานะได้เฉพาะคนที่อยู่ในเส้นทาง)`);
   if (isSolar(code)) {
     out.push('หน้ากรอกเฉพาะ: <b>คำนวณราคาอัตโนมัติ</b>จาก Price List (ระบบ · แบตเตอรี่ · Optimizer · Smart Guard · โครงสร้างพิเศษ) → ส่วนลด → VAT → รวมทั้งสิ้น และงวดชำระ 50/45/5% หลังหักเงินจอง');
     out.push('เลขที่ใบเสนอราคาอัตโนมัติ <b>SMD-001-ปปดดลำดับ</b> (เช่น SMD-001-2610001) ขึ้นเดือนใหม่เริ่ม 001 · วันที่ตั้งเป็นวันนี้ แก้ได้ · ที่ปรึกษาการขายเลือกจากรายชื่อบุคลากร');

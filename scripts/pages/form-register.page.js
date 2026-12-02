@@ -19,7 +19,7 @@ import { withStandard } from '../components/form-renderer.js';
 import { findMe, myEmails } from '../services/me.js';
 import { downloadXlsx } from '../utils/xlsx.js';
 import { projectText } from '../services/om.js';
-import { formFieldsOf, DEPT_WATCH_FORMS } from './requests.page.js';
+import { formFieldsOf, DEPT_WATCH_FORMS, watchesForm } from './requests.page.js';
 import { isSolar } from '../services/solar.js';
 
 export const meta = { route: 'register', title: 'ทะเบียนคำขอ', nav: false, order: 99, adminOnly: false };
@@ -200,7 +200,7 @@ export async function render() {
   const me = findMe(dir);
   const ids = [me && me.Title, state.user?.name, state.user?.email].filter(Boolean);
   const watch = DEPT_WATCH_FORMS[plain(me && me.Department)] || [];
-  seeAll = !!(state.isAdmin || state.isViewer || watch.includes(code));
+  seeAll = !!(state.isAdmin || state.isViewer || watchesForm(watch, code));
   const mine = new Set(myEmails());
   const steps = (await stepsOf(code).catch(() => [])).map((x) => ({ ...x }));
 
