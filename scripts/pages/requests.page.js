@@ -335,7 +335,10 @@ export async function render(ctx) {
   showBoard = await boardEnabled(state.user?.email);
   // บัญชีแอดมินกลาง (เช่น Intranet Prime) และบัญชีกระดานคิว (คนนอก) ไม่ต้องอยู่ในทะเบียน
   notInDir = !mePerson && !state.isAdmin && !showBoard;
-  watchForms = DEPT_WATCH_FORMS[deptName(mePerson && mePerson.Department)] || [];
+  // ฟอร์มที่ดูได้ทุกใบแบบดูอย่างเดียว: ตามฝ่าย (DEPT_WATCH_FORMS) + รายชื่อที่ตั้งในหน้าแก้ไขแบบฟอร์ม (FormViewers)
+  const { viewerFormsFor } = await import('../components/form-viewers-editor.js');
+  watchForms = [...(DEPT_WATCH_FORMS[deptName(mePerson && mePerson.Department)] || []),
+    ...await viewerFormsFor([...myEmails(), mePerson && mePerson.Email].filter(Boolean))];
 
   // ปกติดึงเฉพาะช่วงล่าสุด + ใบที่ยังเดินอยู่ (กรองที่ SharePoint) กันหน้าอืดเมื่อคำขอสะสมหลักพันใบ
   // ของเก่ายังดูได้ด้วยปุ่ม "แสดงย้อนหลังทั้งหมด" (ดึงทั้ง List)
@@ -898,7 +901,7 @@ async function openRequest(req) {
           : (state.isViewer && !state.isAdmin && !role.isInvolved && req.Status === 'รออนุมัติ'
             ? '<div class="rq-wait">👁 ดูได้อย่างเดียว (ผู้บริหาร) · คุณไม่ได้อยู่ในเส้นทางอนุมัติของคำขอนี้</div>'
             : (!state.isAdmin && !role.isInvolved && watchesForm(watchForms, req.FormCode)
-              ? '<div class="rq-wait">👁 ดูได้อย่างเดียว · ติดตามสถานะตามฝ่าย — คุณไม่ได้อยู่ในเส้นทางอนุมัติของคำขอนี้</div>' : ''))}
+              ? '<div class="rq-wait">👁 ดูได้อย่างเดียว · คุณมีสิทธิ์ติดตามคำขอของแบบฟอร์มนี้ แต่ไม่ได้อยู่ในเส้นทางอนุมัติ — อนุมัติ/แก้ไขไม่ได้</div>' : ''))}
 
         ${trackBox(req, role)}
         ${requesterActions(req, log)}

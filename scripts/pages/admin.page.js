@@ -16,6 +16,7 @@ import { render as rerender } from '../core/render.js';
 import { sheets, clean, generateSheets, waitingSelf, skipSelf, S_MGR } from '../services/appraisal.js';
 import { routeHost, bindRouteEditor, routeProblems, saveRoute } from '../components/approval-route-editor.js';
 import { eqManagersHost, bindEqManagers, saveEqManagers } from '../components/eq-managers-editor.js';
+import { formViewersHost, bindFormViewers, saveFormViewers } from '../components/form-viewers-editor.js';
 import { cycleGridHost, bindCycleGrid, readCycleGrid, saveCycleGrid, gridProblems } from '../components/attendance-grid.js';
 import { omEditorHtml, bindOmEditor, omHasUnsaved } from '../admin/om-editor.js';
 import { solarPriceHtml, bindSolarPriceEditor, solarPriceUnsaved } from '../admin/solar-price-editor.js';
@@ -382,7 +383,7 @@ async function openEditor(key, record) {
     wide: true,
     body: await formBody(s, record || {})
       + (isCycle ? cycleGridHost() : '')
-      + (isForm ? eqManagersHost() + routeHost() : '')
+      + (isForm ? eqManagersHost() + routeHost() + formViewersHost() : '')
       + (isNew && !s.readOnly && !isCycle ? `
         <div class="import-row">
           <span>หรือนำเข้าหลายรายการพร้อมกัน</span>
@@ -406,7 +407,7 @@ async function openEditor(key, record) {
   bindChipPickers();
   if (key === 'directory') import('../components/manager-suggest.js').then((m) => m.bindManagerSuggest());
   if (isCycle) bindCycleGrid(record || {});
-  if (isForm) { bindEqManagers(record ? record.FormCode : ''); bindRouteEditor(record ? record.FormCode : ''); }
+  if (isForm) { bindEqManagers(record ? record.FormCode : ''); bindRouteEditor(record ? record.FormCode : ''); bindFormViewers(record ? record.FormCode : ''); }
   $('#cancel').onclick = closeModal;
   $('#save').onclick = async (ev) => {
     const data = collect(s);
@@ -464,7 +465,7 @@ async function openEditor(key, record) {
                         : await update(s.list, record.id, data);
       const sheetFails = isCycle ? await saveCycleSheets(record, data, grid, btn) : [];
       const routeNotes = isForm ? await saveRoute(data.FormCode || (record && record.FormCode)) : [];
-      const eqNotes = isForm ? await saveEqManagers() : [];
+      const eqNotes = isForm ? [...await saveEqManagers(), ...await saveFormViewers(data.FormCode || (record && record.FormCode))] : [];
       // โครงการ ↔ บุคลากร: แก้ฝั่งหนึ่ง อีกฝั่งอัปเดตตาม
       const after = { ...(record || {}), ...data };
       const sync = s.list === 'projects' ? syncSummary(await syncFromProject(isNew ? null : record, after), 'ช่องโครงการของบุคลากร')
