@@ -199,7 +199,9 @@ export async function render() {
 
   const me = findMe(dir);
   const ids = [me && me.Title, state.user?.name, state.user?.email].filter(Boolean);
-  const watch = DEPT_WATCH_FORMS[plain(me && me.Department)] || [];
+  const { viewerFormsFor } = await import('../components/form-viewers-editor.js');
+  const watch = [...(DEPT_WATCH_FORMS[plain(me && me.Department)] || []),
+    ...await viewerFormsFor([...myEmails(), me && me.Email].filter(Boolean))];
   seeAll = !!(state.isAdmin || state.isViewer || watchesForm(watch, code));
   const mine = new Set(myEmails());
   const steps = (await stepsOf(code).catch(() => [])).map((x) => ({ ...x }));
