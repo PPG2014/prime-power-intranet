@@ -28,7 +28,30 @@ export const RECENT_REQUESTS = { days: 183, statuses: ['รออนุมัต
 
 /** ชื่อชุดข้อมูลที่หน้าปัจจุบันอ่าน — ใช้ตัดสินว่าข้อมูลที่อัปเดตเบื้องหลังเกี่ยวกับหน้านี้ไหม */
 let reads = new Set();
-export function startReadTracking() { reads = new Set(); return reads; }
+let readKeys = new Set();   // คีย์แคชจริงที่หน้าอ่าน (รวมชุดกรอง เช่น requests|recent|…) ใช้โหลดล่วงหน้าครั้งถัดไป
+export function startReadTracking() { reads = new Set(); readKeys = new Set(); return reads; }
+/** คีย์ข้อมูลที่หน้าปัจจุบันอ่านไปแล้ว */
+export const readKeysNow = () => [...readKeys];
+let noTrack = false;
+
+/**
+ * โหลดล่วงหน้า "พร้อมกัน" ตามคีย์ที่หน้านั้นเคยอ่าน (core/render.js จำไว้ต่อหน้า)
+ * เดิมแต่ละหน้ารอข้อมูลทีละชุดต่อกัน (บน SharePoint ชุดละ ~1–2 วินาที) → เริ่มทุกชุดทันที ที่เหลือใช้ผลจากแคช
+ * ไม่นับว่าเป็นข้อมูลที่หน้าอ่าน (ไม่ทำให้หน้าวาดใหม่เมื่อชุดที่ไม่เกี่ยวอัปเดต)
+ */
+export function prefetchKeys(keys = []) {
+  noTrack = true;
+  try {
+    [...new Set(keys)].forEach((k) => {
+      const [name, kind, days, statuses] = String(k).split('|');
+      if (!name) return;
+      const p = !kind ? list(name)
+        : kind === 'recent' ? listRecent(name, { days: +days || 183, statuses: statuses ? statuses.split(',') : [] })
+          : null;
+      if (p && p.catch) p.catch(() => {});
+    });
+  } finally { noTrack = false; }
+}
 
 export function clearDataCache(name) {
   if (!name) { cache.clear(); return; }
@@ -62,7 +85,7 @@ export function revalidate(name) {
 }
 
 function cached(key, name, fetcher, { fresh = false } = {}) {
-  reads.add(name);
+  if (!noTrack) { reads.add(name); readKeys.add(key); }
   const hit = cache.get(key);
   const age = hit ? Date.now() - hit.at : Infinity;
   if (hit && age < FRESH) return hit.p;

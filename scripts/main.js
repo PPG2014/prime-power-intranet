@@ -34,6 +34,8 @@ function showLogin(error) {
 /** เข้าสู่หน้าเว็บหลักหลังยืนยันตัวตนแล้ว */
 async function enter(user) {
   clearLogin();
+  // เริ่มโหลดข้อมูลของหน้าที่กำลังจะเปิด พร้อมกันตั้งแต่ตอนนี้ (ระหว่างตรวจสิทธิ์/อีเมลผู้ใช้)
+  import('./core/render.js').then((m) => m.prefetchRoute(location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] || 'home')).catch(() => {});
 
   // โหมดข้อมูลตัวอย่างให้เป็นผู้ดูแลเสมอ จะได้ทดสอบหน้าจัดการข้อมูลได้
   const role = CONFIG.dataSource === 'mock'
@@ -87,6 +89,8 @@ async function enter(user) {
   startRendering();
   startRouter(render);
   startIdleLogout();
+  // หน้าแรกขึ้นแล้ว → อุ่นข้อมูลของแถบอื่นที่เคยเปิดไว้เบื้องหลัง กดแถบไหนก็ขึ้นเร็ว
+  setTimeout(() => import('./core/render.js').then((m) => m.warmAllRoutes()).catch(() => {}), 2500);
 
   // ข้อผิดพลาดที่ผู้ใช้เจอ → บันทึกลง AuditLog ให้ผู้ดูแลตามแก้ได้ (services/data.js logError)
   import('./services/data.js').then(({ logError }) => {

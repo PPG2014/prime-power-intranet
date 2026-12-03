@@ -2,7 +2,30 @@ import { state, subscribe } from './state.js';
 import { pages, pageByRoute } from '../pages/index.js';
 import { $, esc } from './dom.js';
 import { CONFIG } from './config.js';
-import { startReadTracking } from '../services/data.js';
+import { startReadTracking, readKeysNow, prefetchKeys } from '../services/data.js';
+
+/* ───── โหลดข้อมูลล่วงหน้าแบบพร้อมกัน ทุกหน้า ─────
+ * จำว่าแต่ละหน้าอ่านข้อมูลชุดไหน (เก็บในเครื่องผู้ใช้) → เปิดหน้านั้นครั้งถัดไปเริ่มโหลดทุกชุดพร้อมกันทันที
+ * แทนการรอทีละชุดต่อกัน · หลังเข้าสู่ระบบ อุ่นข้อมูลของหน้าที่เคยเปิดไว้เบื้องหลัง กดแถบไหนก็ขึ้นเร็ว */
+const PF_KEY = 'pp-prefetch-v1';
+const PF_MAX = 30;
+// ชุดใหญ่/ประวัติ ไม่อุ่นเบื้องหลังตอนเข้าระบบ (โหลดตอนเปิดหน้านั้นจริงเท่านั้น)
+const PF_NO_WARM = /^(requests|auditLog|requestHistory|projectHistory|feedback)$/;
+function pfLoad() {
+  try { const o = JSON.parse(localStorage.getItem(PF_KEY) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; }
+}
+function pfSave(route, keys) {
+  if (!keys.length) return;
+  const all = pfLoad();
+  all[route] = [...new Set([...keys, ...(all[route] || [])])].slice(0, PF_MAX);
+  try { localStorage.setItem(PF_KEY, JSON.stringify(all)); } catch (e) { /* เก็บไม่ได้ ไม่เป็นไร */ }
+}
+/** เริ่มโหลดข้อมูลทุกชุดที่หน้านี้เคยใช้ พร้อมกัน */
+export function prefetchRoute(route) { prefetchKeys(pfLoad()[route] || []); }
+/** อุ่นข้อมูลของทุกหน้าที่เคยเปิด (ยกเว้นชุดใหญ่) — เรียกหลังหน้าแรกขึ้นแล้ว */
+export function warmAllRoutes() {
+  prefetchKeys(Object.values(pfLoad()).flat().filter((k) => !PF_NO_WARM.test(String(k).split('|')[0]) || String(k).includes('|')));
+}
 
 /** ตัวเลขเตือนบนเมนู (นับใน services/badges.js) */
 const NAV_BADGE = { requests: 'requests', appraisal: 'appraisal' };
@@ -87,10 +110,12 @@ export async function render({ quiet = false } = {}) {
   }, 120) : null;
   let html;
   try {
+    if (!quiet) prefetchRoute(page.meta.route);   // ข้อมูลที่หน้านี้เคยใช้ → เริ่มโหลดพร้อมกันทันที
     const reads = startReadTracking();
     html = await page.render(ctx);
     if (seq !== renderSeq) return;               // กดเมนูอื่นไปแล้ว ผลของหน้านี้ทิ้งได้
     pageReads = reads;
+    pfSave(page.meta.route, readKeysNow());
     $('#app').innerHTML = html;
     $('#app').dataset.route = page.meta.route;
     dirty = false;

@@ -91,7 +91,10 @@ export function formCodeOf(req) {
 }
 
 async function loadSteps(codes) {
-  for (const c of codes) if (!(c in stepCache)) stepCache[c] = await stepsOf(c);
+  // ทุกฟอร์มพร้อมกัน (ข้อมูลเส้นทางอ่านจากชุดเดียวกันที่โหลดไว้แล้ว)
+  const todo = codes.filter((c) => !(c in stepCache));
+  const got = await Promise.all(todo.map((c) => stepsOf(c)));
+  todo.forEach((c, i) => { stepCache[c] = got[i]; });
 }
 
 /** เติมผู้อนุมัติจริงให้คำขอแต่ละใบ ตามผู้ยื่นของใบนั้น (ทำพร้อมกันทีละชุด ไม่รอทีละใบ) */
@@ -319,7 +322,20 @@ function requestRow(req, opts = {}) {
     </button>`;
 }
 
+/**
+ * เริ่มโหลดทุกชุดข้อมูลที่หน้านี้ใช้ "พร้อมกัน" ตั้งแต่เปิดหน้า
+ * เดิมโหลดต่อกันทีละชุด (ตั้งค่า → บุคลากร → คำขอ → เส้นทางอนุมัติ → แบบฟอร์ม → ช่องกรอก → โครงการ)
+ * บน SharePoint แต่ละรอบใช้ราว 1–2 วินาที หน้าจึงรอนาน · ชั้นข้อมูลรวมคำขอซ้ำให้ ที่เหลือใช้ผลชุดเดียวกัน
+ */
+function prefetchAll() {
+  const quiet = (p) => { if (p && p.catch) p.catch(() => {}); };
+  ['directory', 'approvalMatrix', 'formCatalog', 'formFields', 'projects', 'departments'].forEach((n) => quiet(list(n)));
+  quiet(state.showAllRequests ? list('requests') : listRecent('requests', RECENT_REQUESTS));
+  quiet(settings());
+}
+
 export async function render(ctx) {
+  prefetchAll();
   await ensurePeople();   // ชื่อผู้อนุมัติจากการ์ด Teams (อังกฤษ) → ชื่อไทย
   const prRegisterOk = await import('./pr-register.page.js').then((m) => m.canSeePRRegister()).catch(() => false);
   // ชื่อที่ใช้เทียบ/บันทึก = ชื่อในทะเบียนบุคลากร (หาด้วยอีเมล) ถ้าไม่เจอใช้ชื่อจาก Microsoft 365
@@ -370,8 +386,7 @@ export async function render(ctx) {
   allRequests.forEach((r) => { r.FormCode = formCodeOf(r); });
   await loadSteps([...new Set(allRequests.map((r) => r.FormCode).filter(Boolean))]);
   await resolveFor(allRequests);
-  await loadNeedFields();
-  await loadOtherProjFields([...new Set(allRequests.map((r) => r.FormCode))]);
+  await Promise.all([loadNeedFields(), loadOtherProjFields([...new Set(allRequests.map((r) => r.FormCode))])]);
   loadedAt = Date.now(); loadedAll = !!state.showAllRequests;
   }
 
