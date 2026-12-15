@@ -140,10 +140,10 @@ export function renderProbation(p = {}) {
       </tr>
     </table>
 
-    <table class="pb-tb">
-      <colgroup><col style="width:26%"><col style="width:37%"><col style="width:37%"></colgroup>
-      <tr><td class="pb-band" colspan="3"><u>ส่วนที่ 4</u> : สรุปผลการประเมิน</td></tr>
-      <tr><td colspan="3" class="pb-sum">
+    <table class="pb-tb pb-sigtb">
+      <colgroup><col style="width:24%"><col style="width:25%"><col style="width:27%"><col style="width:24%"></colgroup>
+      <tr><td class="pb-band" colspan="4"><u>ส่วนที่ 4</u> : สรุปผลการประเมิน</td></tr>
+      <tr><td colspan="4" class="pb-sum">
         <div class="pb-sumrow">
           <span>${box(sum.result === 'บรรจุ')} เห็นควรบรรจุ ตั้งแต่วันที่${line(thDate(sum.confirmDate), 40)}</span>
           <span>${box(sum.result === 'ต่อทดลองงาน')} ทดลองงานต่อ 30 วัน</span>
@@ -157,12 +157,13 @@ export function renderProbation(p = {}) {
           <span>${line('', 58)}</span>
         </div>
       </td></tr>
-      <tr class="pb-sig-h"><td>4.1 ผู้ประเมิน</td><td>4.2 ฝ่ายทรัพยากรบุคคล</td><td>4.3 ผู้อนุมัติ</td></tr>
+      <tr class="pb-sig-h"><td>4.1 ผู้ประเมิน</td><td>4.2 ฝ่ายทรัพยากรบุคคล</td><td>4.3 ผู้อนุมัติ</td><td>บุคลากรรับทราบ</td></tr>
       <tr class="pb-sig">
         <td>${sigCell(sg.evaluator)}</td>
         <td>${sigCell(sg.hr)}</td>
         <td>${sigCell(sg.approver, `<div class="pb-approve">${box(sg.approver && sg.approver.approved === true)} อนุมัติ
              &nbsp;&nbsp;&nbsp;&nbsp;${box(sg.approver && sg.approver.approved === false)} ไม่อนุมัติ</div>`)}</td>
+        <td>${sigCell(sg.employee)}</td>
       </tr>
     </table>
 
@@ -170,20 +171,6 @@ export function renderProbation(p = {}) {
     <div class="pb-foot-r">FM-HRM-004 Rev.02 (14/9/2569)</div>
   </div>
 
-  ${sg.employee && (sg.employee.name || sg.employee.sig) ? `<div class="pb-page">
-    <div class="pb-head">
-      <img class="pb-logo" src="${LOGO}" alt="Prime Power Construction">
-      <div class="pb-title">แบบประเมินผลระหว่างทดลองงาน</div>
-    </div>
-    <div class="pb-ack">
-      <div class="pb-acklabel">บุคลากรรับทราบ</div>
-      <div class="pb-sigline pb-sigbox">${sg.employee.sig ? `<img data-photo="${esc(sg.employee.sig)}" alt="">` : ''}</div>
-      <div class="pb-signame">( ${esc(sg.employee.name || '')} )</div>
-      <div class="pb-ackdate">วันที่ ${esc(thDate(sg.employee.date))}</div>
-      ${sg.employee.note ? `<div class="pb-acknote">ความเห็น: ${esc(sg.employee.note)}</div>` : ''}
-    </div>
-    <div class="pb-foot-l">Form Page 2 / 4</div>
-    <div class="pb-foot-r">FM-HRM-004 Rev.02 (14/9/2569)</div>
-  </div>` : ''}
+  
   </div>`;
 }
