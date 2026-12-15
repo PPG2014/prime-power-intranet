@@ -16,6 +16,7 @@ import { kpiDashboardHtml, bindKpiDashboard } from '../components/kpi-dashboard.
 import { summarize, hasCustom, loadKpiConfig, kpiPhase, kpiFcBySelf } from '../services/kpi.js';
 import { signaturePad, bindSignaturePads, readSignature } from '../components/signature-pad.js';
 import { isProbation, renderProbation } from '../templates/probation-fm-hrm-004.js';
+import { setPeople, thaiName } from '../services/names.js';
 import { openPRWindow } from '../templates/pr-fm-pur-004.js';
 import { PROBATION_RUBRIC } from '../templates/probation-rubric.js';
 import { rubricDrawer, bindRubricDrawer } from '../components/rubric-drawer.js';
@@ -122,6 +123,7 @@ export async function render(ctx) {
   // ใช้ข้อมูลในแคชวาดทันที · startWatch() ดึงรอบ/ใบประเมินล่าสุดตอนเปิดหน้า ถ้าต่างจากที่วาดไว้จะวาดใหม่เอง
   const dir = await list('directory').catch(() => []);
   dirAll = dir;
+  setPeople(dir);   // ชื่อในประวัติเก่าที่บันทึกเป็นชื่อบัญชีภาษาอังกฤษ → แสดงเป็นชื่อไทย
   me = dir.find((p) => clean(p.Email).toLowerCase() === myEmail) || null;
 
   // ฝ่ายบุคคล/ผู้ดูแลเลือกดูรอบเก่าได้ · รอบที่ปิดแล้วระบบล็อกทุกขั้น จึงเป็นการดูอย่างเดียว
@@ -535,10 +537,10 @@ function formTable(who, answers, editable, row, otherAnswers = null) {
 function statusTrack(row) {
   if (isKpi(row)) return kpiTrackHtml(row);
   const hist = logOf(row);
-  const at = (re) => (hist.filter((l) => re.test(l.action)).slice(-1)[0] || {});
+  const at = (re) => { const l = hist.filter((x) => re.test(x.action)).slice(-1)[0] || {}; return l.by ? { ...l, by: thaiName(l.by) } : l; };
   const st = clean(row.Status);
   const sg = signsOf(row);
-  const fromSign = (x) => (x && x.at ? { by: x.name, at: x.at } : {});
+  const fromSign = (x) => (x && x.at ? { by: thaiName(x.name), at: x.at } : {});
   const steps = [
     ...(noSelf(row) ? [] : [{ label: 'บุคลากรประเมินตนเอง', now: st === S_SELF,
       done: st === S_SELF ? {} : at(/ส่งแบบประเมินตนเอง/) }]),
@@ -578,6 +580,9 @@ const approverLabel = (row) => {
   return ap && (ap.name || ap.email) ? clean(ap.name || ap.email) : 'ผู้จัดการฝ่ายของฝ่ายนั้น (ไม่ได้กำหนดตัวในใบ)';
 };
 
+/** ช่องลงนาม: ชื่อเป็นภาษาไทย · ยังไม่มีชื่อ → ใช้คนที่กำหนดไว้ในใบ (เช่น ผู้บริหาร ไพรัช เขียนเขว้า) */
+const signView = (x, fallback = '') => ({ ...(x || {}), name: thaiName((x && x.name) || '') || fallback || '' });
+
 function signBlock(title, data = {}, role, editable, extraHtml = '') {
   return `<div class="ap-signbox">
     <div class="ap-signhead">${esc(title)}${data.at ? `<span class="dim"> · ${esc(dt(data.at))}</span>` : ''}</div>
@@ -596,7 +601,7 @@ function logBox(row) {
   return `<div class="panel">
     <div class="panel-head">ประวัติการดำเนินการ</div>
     <ul class="ap-log">${items.slice().reverse().map((l) => `<li>
-      <b>${esc(l.action)}</b> · ${esc(l.by || '')}
+      <b>${esc(l.action)}</b> · ${esc(thaiName(l.by) || '')}
       <span class="dim">${esc(new Date(l.at).toLocaleString('th-TH'))}</span>
       ${l.note ? `<div class="dim">${esc(l.note)}</div>` : ''}
     </li>`).join('')}</ul></div>`;
@@ -689,24 +694,24 @@ async function exportProbation(row, useSecs = null) {
     attendance: x.attendance || {}, summary: x.summary || {},
     sign: stripSigns(withSign, {
       evaluator: {
-        name: (x.sign?.evaluator?.name) || clean(row.EvaluatorName),
+        name: thaiName(x.sign?.evaluator?.name) || clean(row.EvaluatorName),
         date: (x.sign?.evaluator?.at) || at('ผู้ประเมิน'),
         sig: (x.sign?.evaluator?.url) || sigOf(row.EvaluatorName),
       },
       hr: {
-        name: (x.sign?.hr?.name) || '',
+        name: thaiName(x.sign?.hr?.name) || clean(x.roles?.hr?.name) || '',
         date: (x.sign?.hr?.at) || at('ฝ่ายบุคคล'),
         sig: (x.sign?.hr?.url) || '',
       },
       employee: {
-        name: (x.sign?.employee?.name) || clean(row.EmployeeName),
+        name: thaiName(x.sign?.employee?.name) || clean(row.EmployeeName),
         date: (x.sign?.employee?.at) || row.AckDate || '',
         sig: (x.sign?.employee?.url) || '',
         note: (x.sign?.employee?.note) || '',
       },
       approver: {
-        name: (x.sign?.approver?.name) || '',
-        date: (x.sign?.approver?.at) || at('ผู้บริหาร'),
+        name: thaiName(x.sign?.approver?.name) || clean(x.roles?.approver?.name) || '',
+        date: (x.sign?.approver?.at) || at('ผู้บริหารอนุมัติผล'),   // ไม่ใช่ "ส่งให้ผู้บริหาร" ของฝ่ายบุคคล
         sig: (x.sign?.approver?.url) || '',
         approved: x.sign?.approver?.approved,
       },
@@ -937,13 +942,13 @@ async function openSheet(row, rerender) {
         </div>
 
         <div class="ap-signs">
-          ${signBlock('4.1 ผู้ประเมิน', sg.evaluator, 'evaluator', isMgrTurn)}
+          ${signBlock('4.1 ผู้ประเมิน', signView(sg.evaluator, clean(row.EvaluatorName)), 'evaluator', isMgrTurn)}
           ${isEmpTurn ? `<div class="ap-signbox"><div class="ap-signhead">ผู้ถูกประเมินรับทราบ</div>
             <div class="dim">ลงนามได้ที่กล่อง "ลงนามรับทราบผลการประเมิน" ด้านบน</div></div>`
     : signBlock('ผู้ถูกประเมินรับทราบ', sg.employee, 'employee', false,
       sg.employee && sg.employee.at ? `<div class="dim">ลงนามรับทราบแล้ว</div>` : '')}
-          ${signBlock('4.2 ฝ่ายทรัพยากรบุคคล', sg.hr, 'hr', isHrTurn)}
-          ${signBlock('4.3 ผู้บริหาร (ลงนามหรือไม่ก็ได้)', sg.approver, 'approver', isBossTurn, isBossTurn
+          ${signBlock('4.2 ฝ่ายทรัพยากรบุคคล', signView(sg.hr, clean(rolesOf(row).hr?.name)), 'hr', isHrTurn)}
+          ${signBlock('4.3 ผู้บริหาร (ลงนามหรือไม่ก็ได้)', signView(sg.approver, clean(rolesOf(row).approver?.name)), 'approver', isBossTurn, isBossTurn
     ? `<div class="ap-sum"><label><input type="radio" name="boss-ok" value="1" checked> อนุมัติ</label>
          <label><input type="radio" name="boss-ok" value="0"> ไม่อนุมัติ</label></div>
        <div class="dim">คะแนนสรุป <b>${fix(row.MgrScore)}</b> · ตามที่ผู้ประเมินส่ง (แก้ไขไม่ได้)</div>`

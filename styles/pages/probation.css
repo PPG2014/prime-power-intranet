@@ -1,5 +1,6 @@
 /* แบบประเมินผลระหว่างทดลองงาน FM-HRM-004 — จัดหน้าแบบ A4 */
-.pb-doc { font-family: 'TH SarabunPSK', 'TH Sarabun New', 'PPC Sarabun', sans-serif;
+/* 'PR Digits' (styles/pages/pr-form.css) = ตัวเลข 0-9 จาก Sarabun ที่ฝังกับเว็บ — TH SarabunPSK บางเครื่องวาดเลขอารบิกเป็นเลขไทย */
+.pb-doc { font-family: 'PR Digits', 'TH SarabunPSK', 'TH Sarabun New', 'PPC Sarabun', sans-serif;
   color: #000; background: #e9edf2; padding: 8mm 0; }
 .pb-page {
   width: 210mm; min-height: 297mm; margin: 0 auto; background: #fff; position: relative;

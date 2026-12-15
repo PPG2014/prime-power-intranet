@@ -27,7 +27,7 @@ const resolve = (base, target) => (target.startsWith('/') ? target.slice(1)
 /** ฟอนต์ไทยของแบบฟอร์ม: ใช้ TH SarabunPSK ในเครื่องก่อน ไม่มีใช้ PPC Sarabun (ปรับขนาดเท่ากัน · styles/pages/pr-form.css) */
 const family = (name) => {
   const n = String(name || 'Calibri');
-  if (/sarabun/i.test(n)) return "'TH SarabunPSK', 'TH Sarabun New', 'PPC Sarabun', sans-serif";
+  if (/sarabun/i.test(n)) return "'PR Digits', 'TH SarabunPSK', 'TH Sarabun New', 'PPC Sarabun', sans-serif";   // ตัวเลขอารบิกเสมอ
   if (/cordia|angsana|browallia/i.test(n)) return `'${n}', 'PPC Sarabun', sans-serif`;
   return `'${n}', ${/calibri/i.test(n) ? "'Carlito', " : ''}Arial, sans-serif`;
 };
