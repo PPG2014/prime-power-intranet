@@ -269,7 +269,8 @@ export function canHrReview(row, { email, isHR = false, isAdmin = false }) {
  */
 export function canBossApprove(row, { email, person = null, isAdmin = false }) {
   const ap = rolesOf(row).approver;
-  if (ap && ap.email) return isAdmin || lowEmail(ap.email) === lowEmail(email);
+  // กำหนดผู้บริหารไว้ในใบ → อนุมัติได้เฉพาะคนนั้น (แอดมิน/ฝ่ายบุคคลอนุมัติแทนไม่ได้)
+  if (ap && ap.email) return lowEmail(ap.email) === lowEmail(email);
   if (isAdmin) return true;
   // KPI ประจำปี: ผู้บริหารที่ประเมินคือ MD (ไม่ได้กำหนดตัวในใบ → กรรมการผู้จัดการ)
   if (sheetIsKpi(row)) return clean(person && person.Position) === 'กรรมการผู้จัดการ';
@@ -671,6 +672,22 @@ export async function executiveDecide(row, { approved, finalScore, sign, by, not
     FinalScore: finalScore, Grade: g[1], HeadComment: note,
     Status: next, Extra: JSON.stringify(x),
     Log: addLog(row, approved ? 'ผู้บริหารอนุมัติผล' : 'ผู้บริหารไม่อนุมัติ ส่งกลับให้ทบทวน', by, note),
+  });
+}
+
+/**
+ * แอดมิน: ล้างผลอนุมัติของผู้บริหาร แล้วส่งกลับไปรอผู้บริหารอนุมัติใหม่
+ * (เช่น มีคนอื่นกดอนุมัติแทนผู้บริหารที่กำหนดไว้) · ลายเซ็นผู้ประเมิน บุคลากร ฝ่ายบุคคล และผลสรุปคงไว้
+ */
+export async function resetExecutive(row, { by, note = '' }) {
+  const x = { ...extraOf(row) };
+  const prev = (x.sign || {}).approver;
+  x.sign = { ...(x.sign || {}) };
+  delete x.sign.approver;
+  return update('appraisals', row.id, {
+    Status: S_BOSS, FinalScore: null, Grade: '', HeadComment: '', Extra: JSON.stringify(x),
+    Log: addLog(row, 'ล้างผลอนุมัติของผู้บริหาร ส่งกลับให้ผู้บริหารอนุมัติใหม่', by,
+      [prev && prev.name ? `ผลเดิมโดย ${prev.name}` : '', note].filter(Boolean).join(' · ')),
   });
 }
 
