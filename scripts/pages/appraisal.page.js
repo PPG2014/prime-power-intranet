@@ -5,7 +5,7 @@ import { toCsv, downloadText } from '../utils/csv.js';
 import {
   STAGES, DONE, activeCycle, openCycles, cycleOfSheet, criteria, scoreOf, sheets, mineOf, teamOf, autoCreateFor,
   answersOf, extraOf, logOf, stageOpen, gradeOf, clean, generateSheets, autoCreate, ROUND_DAYS,
-  submitSelf, submitManager, hrReview, hrSign, executiveDecide, sendBack, acknowledge,
+  submitSelf, submitManager, hrReview, hrSign, executiveDecide, resetExecutive, sendBack, acknowledge,
   signsOf, empSigned, hrSigned, needsEmpSign,
   S_SELF, S_MGR, S_HR, S_BOSS, S_ACK, isApproverLevel, appraisalTodo, noSelf,
   canHrReview, canBossApprove, inApproveScope, rolesOf, isKpiSet, sheetIsKpi, schemeOf, belongsTo,
@@ -113,6 +113,8 @@ function canApprove() {
 }
 /** ตัวตนของผู้ใช้สำหรับเช็กสิทธิ์รายใบ (ผู้ตรวจ HR / ผู้อนุมัติที่กำหนดไว้ในใบ) */
 const who = () => ({ email: myEmail, person: me, isAdmin: state.isAdmin, isHR: state.isHR });
+/** ชื่อผู้ใช้ที่บันทึกในใบ = ชื่อในทะเบียนบุคลากร (ภาษาไทย) · ไม่มีในทะเบียนใช้ชื่อบัญชี Microsoft 365 */
+const myName = () => (me && clean(me.Title)) || state.user?.name || '';
 
 export async function render(ctx) {
   myEmail = String(state.user?.email || '').toLowerCase();
@@ -564,6 +566,18 @@ function statusTrack(row) {
 }
 
 /** ช่องลงนาม 1 ช่อง (แสดงของเดิม และให้เซ็นใหม่ถ้าเป็นคิวของคนนั้น) */
+const SUM_LABEL = { 'บรรจุ': 'เห็นควรบรรจุ', 'ต่อทดลองงาน': 'ทดลองงานต่อ 30 วัน', 'ไม่ผ่าน': 'ไม่ผ่านทดลองงาน (เลิกจ้าง)', 'อื่นๆ': 'อื่นๆ' };
+/** ข้อความ popup ยืนยันพร้อมผลสรุป */
+function summaryConfirm(head, sm = {}) {
+  return `${head}\n\nผลสรุป: ${SUM_LABEL[sm.result] || sm.result || '— ยังไม่เลือก —'}`
+    + `${sm.confirmDate ? `\nวันที่มีผล: ${dt(sm.confirmDate)}` : ''}${sm.other ? `\nรายละเอียดอื่นๆ: ${sm.other}` : ''}`;
+}
+/** ผู้บริหารที่อนุมัติใบนี้ (กำหนดไว้ในใบ · ไม่กำหนด = ผู้จัดการฝ่ายของฝ่ายนั้น) */
+const approverLabel = (row) => {
+  const ap = (extraOf(row).roles || {}).approver;
+  return ap && (ap.name || ap.email) ? clean(ap.name || ap.email) : 'ผู้จัดการฝ่ายของฝ่ายนั้น (ไม่ได้กำหนดตัวในใบ)';
+};
+
 function signBlock(title, data = {}, role, editable, extraHtml = '') {
   return `<div class="ap-signbox">
     <div class="ap-signhead">${esc(title)}${data.at ? `<span class="dim"> · ${esc(dt(data.at))}</span>` : ''}</div>
@@ -778,7 +792,7 @@ export function mount(ctx) {
       submit.disabled = true;
       try {
         await submitSelf(mine, ans, $('#ap-comment').value.trim(),
-          s.score, state.user?.name || '');
+          s.score, myName());
         await rerender();
       } catch (e) { submit.disabled = false; alert('บันทึกไม่สำเร็จ — ' + e.message); }
     };
@@ -944,6 +958,8 @@ async function openSheet(row, rerender) {
       ? '<button class="btn-mini warn" id="ap-back">↩ ส่งกลับให้แก้ไข</button>' : ''}
       ${isProbation(cycle?.FormSet) ? '<button class="btn-mini" id="ap-export">⬇ ส่งออกเอกสาร (พิมพ์ให้เซ็น)</button>' : ''}
       ${hrAtBoss ? '<button class="btn-mini" id="ap-hr-save">💾 บันทึกผลสรุป (HR)</button>' : ''}
+      ${state.isAdmin && sg.approver && sg.approver.at && [S_ACK, DONE].includes(st)
+    ? '<button class="btn-mini warn" id="ap-reset-boss" title="ล้างผลอนุมัติของผู้บริหาร แล้วส่งกลับให้ผู้บริหารที่กำหนดไว้อนุมัติใหม่">↺ ล้างผลผู้บริหาร · ส่งกลับรออนุมัติ</button>' : ''}
       <button class="btn-mini" id="ap-close">ปิด</button>
       ${isMgrTurn ? '<button class="btn btn-primary" id="ap-mgr-save">บันทึกและส่งให้บุคลากรรับทราบ / ฝ่ายบุคคล</button>' : ''}
       ${isHrTurn ? `<button class="btn-mini" id="ap-hr-sign">💾 บันทึกลายเซ็นฝ่ายบุคคล</button>
@@ -988,8 +1004,20 @@ async function openSheet(row, rerender) {
     back.onclick = async () => {
       const note = prompt('เหตุผลที่ส่งกลับให้แก้ไข');
       if (note === null) return;
-      await sendBack(row, isBossTurn || isHrTurn ? S_MGR : S_SELF, note, state.user?.name || '');
+      await sendBack(row, isBossTurn || isHrTurn ? S_MGR : S_SELF, note, myName());
       close(); await rerender();
+    };
+  }
+
+  const resetBoss = $('#ap-reset-boss');
+  if (resetBoss) {
+    resetBoss.onclick = async () => {
+      if (!confirm(`ล้างผลอนุมัติของผู้บริหาร (${(sg.approver && sg.approver.name) || '-'}) แล้วส่งกลับไปรอ ${approverLabel(row)} อนุมัติใหม่?\n\nลายเซ็นผู้ประเมิน บุคลากร ฝ่ายบุคคล และผลสรุปยังอยู่ครบ`)) return;
+      const note = prompt('เหตุผล (ไม่บังคับ)', 'ผู้บริหารที่กำหนดไว้ยังไม่ได้อนุมัติเอง');
+      if (note === null) return;
+      resetBoss.disabled = true;
+      try { await resetExecutive(row, { by: myName(), note }); close(); await rerender(); }
+      catch (e) { resetBoss.disabled = false; alert('ไม่สำเร็จ — ' + e.message); }
     };
   }
 
@@ -1018,7 +1046,7 @@ async function openSheet(row, rerender) {
       try {
         const extra = { ...extraOf(row) };   // ผลสรุปไม่ใช่ของผู้ประเมิน — คงค่าเดิม
         await submitManager(row, ans, $('#ap-comment').value.trim(), sc.score,
-          state.user?.name || '', extra, await signOf('evaluator'));
+          myName(), extra, await signOf('evaluator'));
         close(); await rerender();
       } catch (e) { saveMgr.disabled = false; alert('บันทึกไม่สำเร็จ — ' + e.message); }
     };
@@ -1034,7 +1062,7 @@ async function openSheet(row, rerender) {
     hrSave2.onclick = async () => {
       hrSave2.disabled = true;
       try {
-        await hrSign(row, { sign: await hrSignNow(), by: state.user?.name || '', summary: readSummary() });
+        await hrSign(row, { sign: await hrSignNow(), by: myName(), summary: readSummary() });
         close(); await rerender();
       } catch (e) { hrSave2.disabled = false; alert('บันทึกไม่สำเร็จ — ' + e.message); }
     };
@@ -1044,7 +1072,11 @@ async function openSheet(row, rerender) {
     hrSend.onclick = async () => {
       hrSend.disabled = true;
       try {
-        await hrReview(row, { sign: await hrSignNow(), by: state.user?.name || '', summary: readSummary() });
+        const sm = readSummary();
+        if (!sm.result) { hrSend.disabled = false; alert('กรุณาเลือกผลสรุป (เห็นควรบรรจุ / ทดลองงานต่อ / ไม่ผ่าน / อื่นๆ) ก่อนส่งให้ผู้บริหาร'); return; }
+        if (!confirm(summaryConfirm('ยืนยันส่งให้ผู้บริหารอนุมัติผล?', sm)
+          + `\nผู้บริหารที่อนุมัติ: ${approverLabel(row)}\n\nเมื่อส่งแล้ว ผู้บริหารจะเป็นผู้อนุมัติผลขั้นสุดท้าย`)) { hrSend.disabled = false; return; }
+        await hrReview(row, { sign: await hrSignNow(), by: myName(), summary: sm });
         close(); await rerender();
       } catch (e) { hrSend.disabled = false; alert('ส่งไม่สำเร็จ — ' + e.message); }
     };
@@ -1056,10 +1088,12 @@ async function openSheet(row, rerender) {
       ok.disabled = true;
       try {
         const approved = ($$('input[name=boss-ok]:checked')[0] || {}).value !== '0';
+        if (!confirm(summaryConfirm(`ยืนยัน "${approved ? 'อนุมัติ' : 'ไม่อนุมัติ'}" ผลการประเมินนี้?`, readSummary())
+          + `\nคะแนนสรุป: ${fix(row.MgrScore)}${approved ? '' : '\n\nไม่อนุมัติ = ส่งกลับให้ผู้ประเมินทบทวน'}`)) { ok.disabled = false; return; }
         await executiveDecide(row, {
           // คะแนนล็อกตั้งแต่ผู้ประเมินส่ง — ผู้บริหารอนุมัติตามคะแนนของผู้ประเมิน
           approved, finalScore: +row.MgrScore || 0,
-          sign: await signOf('approver'), by: state.user?.name || '',
+          sign: await signOf('approver'), by: myName(),
           note: $('#sg-approver-note') ? $('#sg-approver-note').value.trim() : '', scheme,
           summary: readSummary(),
         });
@@ -1081,7 +1115,7 @@ async function openSheet(row, rerender) {
         alert('กรุณาลงลายเซ็นก่อนกดรับทราบ — ลากเมาส์เซ็นในกรอบ หรือกด "อัปโหลดรูป"');
         return;
       }
-      const name = ($('#sg-employee-name') && $('#sg-employee-name').value.trim()) || state.user?.name || '';
+      const name = ($('#sg-employee-name') && $('#sg-employee-name').value.trim()) || myName();
       await acknowledge(row, $('#emp-note') ? $('#emp-note').value.trim() : '', name, sig);
       close(); await rerender();
     } catch (e) { ackBtns.forEach((b) => { b.disabled = false; }); alert('บันทึกไม่สำเร็จ — ' + e.message); }

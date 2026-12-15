@@ -578,6 +578,14 @@
 .ew-box { display: inline-flex; align-items: center; justify-content: center; width: 17px; height: 17px; border: 1.3px solid #000;
   font-size: 13px; font-weight: 700; line-height: 1; flex: none; }
 .ew-docs { display: grid; grid-template-columns: 250px 1fr; padding: 14px 8px 18px; }
+/* รายการเอกสารยาว/หลายข้อ: หัวข้อบรรทัดบน รายการใช้เต็มความกว้าง ตัดบรรทัดสวย เลขข้อแขวนซ้าย เส้นประใต้ทุกบรรทัด */
+.ew-docs.wide { display: block; }
+.ew-docs.wide .ew-dlist { margin: 4px 0 0 28px; }
+.ew-di { display: flex; gap: 6px; align-items: flex-start; }
+.ew-dn { flex: none; min-width: 1.6em; line-height: 30px; }
+.ew-dt { flex: 1; min-width: 0; min-height: 30px; line-height: 30px; padding: 0 4px; text-align: left; overflow-wrap: anywhere;
+  background-image: radial-gradient(circle, #000 0.7px, transparent 0.9px); background-size: 4px 30px; background-position: 0 14px;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .ew-signs { width: 100%; border-collapse: collapse; }
 .ew-doc .ew-signs td { width: 50%; border: 0; border-top: 1px solid #000; background: none; vertical-align: top; text-align: center; padding: 2px 6px 4px; }
 .ew-doc .ew-signs td + td { border-left: 1px solid #000; }

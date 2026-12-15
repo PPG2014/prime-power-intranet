@@ -74,6 +74,8 @@ export function renderEmpWelfare({ fields = [], values = {}, empCode = '', reque
     .flatMap((f) => (Array.isArray(v(f.FieldKey)) ? v(f.FieldKey) : [])).map((x) => String((x && x.name) || '').trim()).filter(Boolean);
   const docs = typed.length ? typed : fileNames;
   const docRows = Array.from({ length: Math.max(3, docs.length) }, (_, i) => docs[i] || '');
+  // ข้อความยาว / หลายข้อ → ใช้เต็มความกว้างกระดาษ เริ่มชิดซ้าย (ไม่บีบอยู่ครึ่งขวา) มีเส้นประใต้ทุกบรรทัด
+  const wideDocs = docs.length > 3 || docs.some((d) => d.length > 42);
 
   const box = (on) => `<span class="ew-box">${on ? '✓' : ''}</span>`;
   const fill = (t, cls = '') => `<span class="ew-fill ${cls}">${t ? esc(t) : ''}</span>`;
@@ -110,10 +112,13 @@ export function renderEmpWelfare({ fields = [], values = {}, empCode = '', reque
   type === EW_TYPES[3] && money(v(EW.otherAmt)) ? ` จำนวน ${fill(money(v(EW.otherAmt)), 'ew-w-amt')} บาท` : ''}</span></div>
       </div>
 
-      <div class="ew-docs">
+      ${wideDocs ? `<div class="ew-docs wide">
+        <div>พร้อมกันนี้ได้แนบเอกสาร ดังนี้</div>
+        <div class="ew-dlist">${docRows.map((d, i) => `<div class="ew-di"><span class="ew-dn">${i + 1}.</span><span class="ew-dt">${esc(d)}</span></div>`).join('')}</div>
+      </div>` : `<div class="ew-docs">
         <div>พร้อมกันนี้ได้แนบเอกสาร ดังนี้</div>
         <div class="ew-dlist">${docRows.map((d, i) => `<div>${i + 1}. ${fill(d, 'ew-w-doc')}</div>`).join('')}</div>
-      </div>
+      </div>`}
 
       <table class="ew-signs">
         <tr>${sign('ผู้ส่งคำขอ', '', null, name, { name, sig: requester.sig, at: requester.at || submitted })}
