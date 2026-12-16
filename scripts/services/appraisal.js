@@ -13,7 +13,7 @@
  */
 import { list, create, update } from './data.js';
 import { loadKpiConfig, currentKpiVer } from './kpi-config.js';
-import { pbDef, loadPbConfig, currentPbVer, PB_SCHEME } from './probation-config.js';
+import { pbDef, loadPbConfig, currentPbVer, PB_SCHEME, PB_BUILTIN } from './probation-config.js';
 
 export const STAGES = ['ประเมินตนเอง', 'หัวหน้าประเมิน', 'ฝ่ายบุคคลตรวจสอบ', 'ผู้บริหารอนุมัติ', 'พนักงานรับทราบ'];
 export const [S_SELF, S_MGR, S_HR, S_BOSS, S_ACK] = STAGES;
@@ -63,7 +63,7 @@ export const gradeOf = (score, scheme = 'มาตรฐาน') => {
   // แบบผ่านงาน: "ทดลองงาน" = ชุดมาตรฐาน · "ทดลองงาน@ชื่อชุด" = ชุดที่ฝ่ายบุคคลแก้เอง (จัดการข้อมูล → เกณฑ์ประเมินผ่านงาน)
   const sc = clean(scheme);
   if (sc === PB_SCHEME || sc.startsWith(`${PB_SCHEME}@`)) {
-    const pg = pbDef(sc.slice(PB_SCHEME.length + 1) || '').grades;
+    const pg = pbDef(sc.slice(PB_SCHEME.length + 1) || PB_BUILTIN).grades;
     return pg.find((g) => score >= g[0]) || pg[pg.length - 1];
   }
   const t = GRADE_SCHEMES[sc] || GRADES;
