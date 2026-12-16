@@ -53,6 +53,55 @@ function setCell(doc, ref, value) {
   is.appendChild(t); c.appendChild(is);
 }
 
+/**
+ * แทรกแถวว่าง count แถว ต่อจากแถว after (คัดลอกสไตล์/ความสูง/เซลล์ผสานของแถว after) · แถวที่อยู่ล่างเลื่อนลง
+ * ใช้เมื่อรายการมีมากกว่าแถวในต้นฉบับ (เช่น หัวข้อประเมิน 6 ข้อ แต่ต้นฉบับมี 4 แถว)
+ * คืนฟังก์ชันเลื่อนเลขแถว (สำหรับพื้นที่พิมพ์และรูปที่วางในชีต)
+ */
+function insertRows(doc, after, count) {
+  const shift = (r) => (r > after ? r + count : r);
+  if (!count) return shift;
+  const moveRef = (ref) => ref.replace(/^(\$?)([A-Z]+)(\$?)(\d+)$/, (m, a, c, b, r) => `${a}${c}${b}${shift(+r)}`);
+  const sheetData = doc.getElementsByTagNameNS(NS, 'sheetData')[0];
+  const rows = [...sheetData.getElementsByTagNameNS(NS, 'row')];
+  rows.filter((r) => +r.getAttribute('r') > after).reverse().forEach((r) => {
+    r.setAttribute('r', String(shift(+r.getAttribute('r'))));
+    [...r.getElementsByTagNameNS(NS, 'c')].forEach((c) => c.setAttribute('r', moveRef(c.getAttribute('r'))));
+  });
+  const tpl = rows.find((r) => +r.getAttribute('r') === after);
+  const next = [...sheetData.getElementsByTagNameNS(NS, 'row')].find((r) => +r.getAttribute('r') > after + count) || null;
+  for (let i = 1; i <= count; i++) {
+    const nr = tpl ? tpl.cloneNode(true) : doc.createElementNS(NS, 'row');
+    nr.setAttribute('r', String(after + i));
+    [...nr.getElementsByTagNameNS(NS, 'c')].forEach((c) => {
+      c.setAttribute('r', c.getAttribute('r').replace(/\d+$/, String(after + i)));
+      while (c.firstChild) c.removeChild(c.firstChild);
+      c.removeAttribute('t');
+    });
+    sheetData.insertBefore(nr, next);
+  }
+  // เซลล์ผสาน: เลื่อนตาม · ที่อยู่ในแถว after แถวเดียว คัดลอกให้แถวใหม่ด้วย
+  const mc = doc.getElementsByTagNameNS(NS, 'mergeCells')[0];
+  if (mc) {
+    [...mc.getElementsByTagNameNS(NS, 'mergeCell')].forEach((m) => {
+      const [a, b] = m.getAttribute('ref').split(':');
+      const ra = +a.replace(/^[A-Z$]+/, ''); const rb = +(b || a).replace(/^[A-Z$]+/, '');
+      if (ra === after && rb === after) {
+        for (let i = 1; i <= count; i++) {
+          const x = doc.createElementNS(NS, 'mergeCell');
+          x.setAttribute('ref', `${a.replace(/\d+$/, after + i)}:${b.replace(/\d+$/, after + i)}`);
+          mc.appendChild(x);
+        }
+      }
+      m.setAttribute('ref', [a, b].filter(Boolean).map(moveRef).join(':'));
+    });
+    mc.setAttribute('count', String(mc.getElementsByTagNameNS(NS, 'mergeCell').length));
+  }
+  const dim = doc.getElementsByTagNameNS(NS, 'dimension')[0];
+  if (dim) dim.setAttribute('ref', dim.getAttribute('ref').split(':').map(moveRef).join(':'));
+  return shift;
+}
+
 const parse = (s) => new DOMParser().parseFromString(s, 'application/xml');
 const DECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const ser = (d) => { const x = new XMLSerializer().serializeToString(d); return x.startsWith('<?xml') ? x : DECL + x; };
@@ -153,6 +202,22 @@ export async function fillXlsxTemplate(url, pages, fileName = '') {
         c.textContent = retarget(d.textContent, names[0]).split(`${quoteName(names[0])}!`).join(`${quoteName(names[i])}!`);
         dn.appendChild(c);
       });
+    }
+    // แทรกแถว (หน้าแรกเท่านั้น): ทำก่อนเขียนค่า · ปรับพื้นที่พิมพ์และรูปที่วางในชีตให้เลื่อนตาม
+    if (i === 0 && (pages[0].insertRows || []).length) {
+      for (const { after, count } of pages[0].insertRows) {
+        if (!count) continue;
+        const shift = insertRows(doc, after, count);
+        origDefs.forEach((d) => { d.textContent = d.textContent.replace(/(\$?[A-Z]+\$?)(\d+)/g, (m, c, r) => `${c}${shift(+r)}`); });
+        const drRel = origRels && [...parse(origRels).getElementsByTagNameNS(NS_PKG, 'Relationship')].find((x) => /\/drawing$/.test(x.getAttribute('Type')));
+        if (drRel) {
+          const dPath = (sheetDir + drRel.getAttribute('Target')).split('/').reduce((a, seg) => (seg === '..' ? a.slice(0, -1) : seg === '.' ? a : [...a, seg]), []).join('/');
+          // eslint-disable-next-line no-await-in-loop
+          const dx = zip.file(dPath) ? await zip.file(dPath).async('string') : '';
+          // จุดยึดรูปนับแถวจาก 0 → แถวที่ (row+1) อยู่หลัง after เลื่อนลง
+          if (dx) zip.file(dPath, dx.replace(/<xdr:row>(\d+)<\/xdr:row>/g, (m, r) => `<xdr:row>${+r + 1 > after ? +r + count : +r}</xdr:row>`), NOF);
+        }
+      }
     }
     Object.entries(pages[i].cells || {}).forEach(([ref, v]) => setCell(doc, ref, v));
     // หัว/ท้ายกระดาษคัดลอกจากต้นฉบับตรงตัว (ตัวอ่าน XML เปลี่ยนการขึ้นบรรทัด \r\n เป็น \n)
