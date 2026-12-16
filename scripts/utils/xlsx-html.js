@@ -145,8 +145,10 @@ function headerParts(code, theme, imgs, page, pages) {
 
 /**
  * overlays[หน้า] = { 'B50': url } → วางรูปลายเซ็นบนเซลล์นั้น (ชิดล่าง กึ่งกลาง ไม่ดันความสูงแถว)
+ * pageRows = [[แถวแรก, แถวสุดท้าย], …] → แบ่งชีตแรกเป็นหลายหน้าตามช่วงแถว (แต่ละหน้าย่อให้พอดีกระดาษ)
+ * รูปภาพ/กลุ่มรูป/เส้นลูกศรที่วางในชีต (drawing) วาดตามตำแหน่งเดิม
  */
-export async function xlsxToHtml(data, { overlays = [] } = {}) {
+export async function xlsxToHtml(data, { overlays = [], pageRows = null } = {}) {
   const JSZip = await loadScript('assets/vendor/jszip.min.js', 'JSZip');
   const zip = await JSZip.loadAsync(data instanceof Blob ? await data.arrayBuffer() : data);
   const read = async (p) => (zip.file(p) ? zip.file(p).async('string') : '');
@@ -234,12 +236,118 @@ export async function xlsxToHtml(data, { overlays = [] } = {}) {
     });
 
     const cols = []; for (let c = area.c1; c <= area.c2; c++) if (!colHidden[c]) cols.push(c);
-    const rows = []; for (let r = area.r1; r <= area.r2; r++) if (!rowHidden[r]) rows.push(r);
     const widths = cols.map((c) => wpx(colW[c] ?? defW));
     const tableW = widths.reduce((a, b) => a + b, 0);
+    const rowPx = (r) => (rowH[r] ?? defH) * PX_PT;
 
+    // รูป/เส้นที่วางในชีต (xl/drawings) — อ่านครั้งเดียวต่อชีต วาดในหน้าที่แถวเริ่มของรูปอยู่
+    const drawings = [];
+    const drEl = kid(root, 'drawing');
+    if (drEl && rels) {
+      const dr = relTarget(rels, drEl.getAttributeNS(NS_R, 'id') || drEl.getAttribute('r:id'));
+      const dPath = dr && resolve(path, dr.getAttribute('Target'));
+      // eslint-disable-next-line no-await-in-loop
+      const dXml = dPath ? await read(dPath) : '';
+      if (dXml) {
+        // eslint-disable-next-line no-await-in-loop
+        const dRelsXml = await read(dPath.replace(/([^/]+)$/, '_rels/$1.rels'));
+        const dRels = dRelsXml ? parse(dRelsXml) : null;
+        const blobUrl = {};
+        const imgOf = async (rid) => {
+          if (blobUrl[rid] !== undefined) return blobUrl[rid];
+          const t = dRels && relTarget(dRels, rid);
+          const f = t && zip.file(resolve(dPath, t.getAttribute('Target')));
+          blobUrl[rid] = f ? URL.createObjectURL(await f.async('blob')) : '';
+          if (blobUrl[rid]) urls.push(blobUrl[rid]);
+          return blobUrl[rid];
+        };
+        const X = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing';
+        const xk = (el, tag) => (el ? [...el.children].filter((c) => c.localName === tag) : []);
+        const num = (el, tag) => +((xk(el, tag)[0] || {}).textContent || 0);
+        const pt = (el) => (el ? { c: num(el, 'col'), co: num(el, 'colOff'), r: num(el, 'row'), ro: num(el, 'rowOff') } : null);
+        const xfrm = (el) => {
+          const x = el && [...el.getElementsByTagNameNS(NS_A, 'xfrm')][0];
+          const g = (t) => x && [...x.children].find((c) => c.localName === t);
+          const o = g('off'); const e = g('ext'); const co = g('chOff'); const ce = g('chExt');
+          return x ? { x: +o?.getAttribute('x') || 0, y: +o?.getAttribute('y') || 0, cx: +e?.getAttribute('cx') || 0, cy: +e?.getAttribute('cy') || 0,
+            chx: co ? +co.getAttribute('x') : null, chy: co ? +co.getAttribute('y') : null, chcx: ce ? +ce.getAttribute('cx') : null, chcy: ce ? +ce.getAttribute('cy') : null } : null;
+        };
+        const dDoc = parse(dXml);
+        for (const an of [...dDoc.documentElement.children].filter((c) => /CellAnchor$/.test(c.localName))) {
+          const from = pt(xk(an, 'from')[0]); let to = pt(xk(an, 'to')[0]);
+          const ext = xk(an, 'ext')[0];
+          if (!from) continue;
+          const shape = [...an.children].find((c) => ['pic', 'sp', 'grpSp', 'cxnSp'].includes(c.localName));
+          if (!shape) continue;
+          const item = { from, to, extEmu: ext ? { cx: +ext.getAttribute('cx'), cy: +ext.getAttribute('cy') } : null, parts: [] };
+          const addPic = async (pic, box) => {
+            const blip = pic.getElementsByTagNameNS(NS_A, 'blip')[0];
+            const rid = blip && (blip.getAttributeNS(NS_R, 'embed') || blip.getAttribute('r:embed'));
+            const url = rid ? await imgOf(rid) : '';
+            if (url) item.parts.push({ kind: 'img', url, box });
+          };
+          if (shape.localName === 'pic') {
+            // eslint-disable-next-line no-await-in-loop
+            await addPic(shape, null);
+          } else if (shape.localName === 'grpSp') {
+            const g = xfrm(xk(shape, 'grpSpPr')[0]);
+            for (const ch of [...shape.children].filter((c) => c.localName === 'pic')) {
+              const x = xfrm(xk(ch, 'spPr')[0]);
+              if (!g || !x || !g.chcx || !g.chcy) continue;
+              // eslint-disable-next-line no-await-in-loop
+              await addPic(ch, { l: (x.x - g.chx) / g.chcx, t: (x.y - g.chy) / g.chcy, w: x.cx / g.chcx, h: x.cy / g.chcy });
+            }
+          } else {
+            const geom = shape.getElementsByTagNameNS(NS_A, 'prstGeom')[0];
+            if (geom && /line|straightConnector/i.test(geom.getAttribute('prst') || '')) {
+              const ln = shape.getElementsByTagNameNS(NS_A, 'ln')[0];
+              const tail = ln && [...ln.children].find((c) => c.localName === 'tailEnd');
+              const head = ln && [...ln.children].find((c) => c.localName === 'headEnd');
+              const arrow = (e) => !!e && (e.getAttribute('type') || 'none') !== 'none';
+              const x = xfrm(xk(shape, 'spPr')[0]) || {};
+              const fl = [...(shape.getElementsByTagNameNS(NS_A, 'xfrm')[0]?.attributes || [])];
+              item.parts.push({ kind: 'line', tail: arrow(tail), head: arrow(head),
+                w: Math.max(1, +(ln && ln.getAttribute('w')) / 12700 * PX_PT || 1),
+                flipH: fl.some((a) => a.name === 'flipH' && a.value === '1'), flipV: fl.some((a) => a.name === 'flipV' && a.value === '1'), x });
+            }
+          }
+          if (!to && item.extEmu) to = null;
+          item.to = to;
+          if (item.parts.length) drawings.push(item);
+        }
+      }
+    }
+
+    const allRows = []; for (let r = area.r1; r <= area.r2; r++) if (!rowHidden[r]) allRows.push(r);
+    const ranges = (pageRows && !pagesHtml.length ? pageRows : [[area.r1, area.r2]])
+      .map(([a, b]) => allRows.filter((r) => r >= a && r <= b)).filter((x) => x.length);
+    for (const rows of ranges) {
     const ov = {};
     Object.entries(overlays[pagesHtml.length] || {}).forEach(([a1, url]) => { const p = ref(a1); if (p && url) ov[`${p.r},${p.c}`] = url; });
+    // ตำแหน่ง px (ก่อนย่อ) ของจุดยึดในหน้านี้: คอลัมน์/แถวเริ่มที่ 0 ตามรูปแบบไฟล์ + ระยะเยื้อง (EMU)
+    const EMU = 9525;
+    const colX = (c0, off = 0) => cols.reduce((a, c, i) => a + (c - 1 < c0 ? widths[i] : 0), 0) + off / EMU;
+    const rowY = (r0, off = 0) => rows.reduce((a, r) => a + (r - 1 < r0 ? rowPx(r) : 0), 0) + off / EMU;
+    const drawHtml = drawings.filter((d) => rows.includes(d.from.r + 1)).map((d) => {
+      const x1 = colX(d.from.c, d.from.co); const y1 = rowY(d.from.r, d.from.ro);
+      const x2 = d.to ? colX(d.to.c, d.to.co) : x1 + (d.extEmu ? d.extEmu.cx / EMU : 0);
+      const y2 = d.to ? rowY(d.to.r, d.to.ro) : y1 + (d.extEmu ? d.extEmu.cy / EMU : 0);
+      const W = x2 - x1; const H = y2 - y1;
+      return d.parts.map((p) => {
+        if (p.kind === 'img') {
+          const b = p.box || { l: 0, t: 0, w: 1, h: 1 };
+          return `<img src="${p.url}" alt="" style="position:absolute;left:${(x1 + b.l * W).toFixed(1)}px;top:${(y1 + b.t * H).toFixed(1)}px;width:${(b.w * W).toFixed(1)}px;height:${(b.h * H).toFixed(1)}px">`;
+        }
+        // เส้น (เช่น ลูกศร ดีมาก → ไม่ดี) วาดด้วย SVG ในกรอบของจุดยึด
+        const ax = p.flipH ? W : 0; const ay = p.flipV ? H : 0; const bx = p.flipH ? 0 : W; const by = p.flipV ? 0 : H;
+        const pad = 6;
+        const mk = (id) => `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#000"/></marker>`;
+        const id = `xhm${Math.random().toString(36).slice(2, 8)}`;
+        return `<svg style="position:absolute;left:${(x1 - pad).toFixed(1)}px;top:${(y1 - pad).toFixed(1)}px;overflow:visible" width="${(Math.abs(W) + pad * 2).toFixed(1)}" height="${(Math.abs(H) + pad * 2).toFixed(1)}">
+          <defs>${mk(id)}</defs><line x1="${ax + pad}" y1="${ay + pad}" x2="${bx + pad}" y2="${by + pad}" stroke="#000" stroke-width="${p.w.toFixed(2)}"
+          ${p.tail ? `marker-end="url(#${id})"` : ''} ${p.head ? `marker-start="url(#${id})"` : ''}/></svg>`;
+      }).join('');
+    }).join('');
     const body = rows.map((r) => {
       const tds = cols.map((c) => {
         const key = `${r},${c}`;
@@ -281,7 +389,7 @@ export async function xlsxToHtml(data, { overlays = [] } = {}) {
     const land = ps && ps.getAttribute('orientation') === 'landscape';
     const P = land ? { w: A4.h, h: A4.w } : A4;
     const availW = P.w - M.l - M.r; const availH = P.h - M.t - M.b;
-    const tableH = rows.reduce((a, r) => a + (rowH[r] ?? defH) * PX_PT, 0);
+    const tableH = rows.reduce((a, r) => a + rowPx(r), 0);
     // การย่อตามที่ตั้งในไฟล์ (เช่น 80%) แล้วย่อเพิ่มถ้ายังเกินกระดาษ (หนึ่งชีต = หนึ่งหน้า)
     // เผื่อความหนาเส้นขอบ (เส้นขวาสุด/ล่างสุดไม่ถูกตัด)
     const scale = Math.min(ps && ps.getAttribute('scale') ? +ps.getAttribute('scale') / 100 : 1, (availW - 4) / (tableW + 4), (availH - 4) / (tableH + 4));
@@ -309,8 +417,9 @@ export async function xlsxToHtml(data, { overlays = [] } = {}) {
       }
     }
     const hf = kid(root, 'headerFooter');
-    const head = headerParts(hf ? (kid(hf, 'oddHeader') || {}).textContent || '' : '', theme, imgs, 1, 1);
-    const foot = headerParts(hf ? (kid(hf, 'oddFooter') || {}).textContent || '' : '', theme, {}, 1, 1);
+    // เลขหน้า &P / &N เติมหลังวาดครบทุกหน้า
+    const head = headerParts(hf ? (kid(hf, 'oddHeader') || {}).textContent || '' : '', theme, imgs, '\u0001P\u0001', '\u0001N\u0001');
+    const foot = headerParts(hf ? (kid(hf, 'oddFooter') || {}).textContent || '' : '', theme, {}, '\u0001P\u0001', '\u0001N\u0001');
     const band = (o) => `<div class="xh-l">${o.L}</div><div class="xh-c">${o.C}</div><div class="xh-r">${o.R}</div>`;
 
     // หัว/ท้ายกระดาษย่อตามหน้าด้วย ยกเว้นตั้ง scaleWithDoc="0"
@@ -318,12 +427,14 @@ export async function xlsxToHtml(data, { overlays = [] } = {}) {
     pagesHtml.push(`<div class="xh-page${land ? ' land' : ''}" style="width:${P.w}px;height:${P.h}px;--xh-s:${hfScale.toFixed(4)}">
       <div class="xh-head" style="top:${M.h}px;left:${M.l}px;right:${M.r}px">${band(head)}</div>
       <div class="xh-body" style="top:${M.t}px;left:${M.l}px;width:${availW}px;height:${availH}px">
-        <div class="xh-scale" style="width:${tableW}px;transform:scale(${scale.toFixed(4)});${center ? `margin-left:${Math.max(0, (availW - tableW * scale) / 2).toFixed(1)}px;` : ''}">
+        <div class="xh-scale" style="position:relative;width:${tableW}px;transform:scale(${scale.toFixed(4)});${center ? `margin-left:${Math.max(0, (availW - tableW * scale) / 2).toFixed(1)}px;` : ''}">
           <table class="xh-t" style="width:${tableW}px"><colgroup>${widths.map((w) => `<col style="width:${w}px">`).join('')}</colgroup>
-          <tbody>${body}</tbody></table></div></div>
+          <tbody>${body}</tbody></table>${drawHtml ? `<div class="xh-draw" style="position:absolute;left:0;top:0;width:${tableW}px;height:${tableH.toFixed(1)}px;pointer-events:none">${drawHtml}</div>` : ''}</div></div>
       <div class="xh-foot" style="bottom:${M.f}px;left:${M.l}px;right:${M.r}px">${band(foot)}</div>
     </div>`);
+    }
   }
+  pagesHtml.forEach((h, i) => { pagesHtml[i] = h.split('\u0001P\u0001').join(String(i + 1)).split('\u0001N\u0001').join(String(pagesHtml.length)); });
   return {
     html: `<div class="xh-doc">${pagesHtml.join('')}</div>`,
     dispose: () => urls.forEach((u) => URL.revokeObjectURL(u)),
