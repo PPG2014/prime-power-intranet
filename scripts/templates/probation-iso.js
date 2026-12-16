@@ -6,7 +6,8 @@
  * ดาวน์โหลดเป็นไฟล์ Excel ต้นฉบับที่กรอกแล้วได้ด้วย
  *
  * แถวหัวข้อในต้นฉบับ: ผลลัพธ์ของงาน 4 ข้อ (แถว 14–17) · ผลพฤติกรรม 6 ข้อ (แถว 19–24)
- * ใบที่ชุดเกณฑ์มีจำนวนข้อเกินแถวของต้นฉบับ (เช่น ชุด 12 ข้อ) ใช้เอกสารแบบเดิมแทน (isoFits = false)
+ * ชุดเกณฑ์ที่มีข้อมากกว่านั้น (เช่น ชุดมาตรฐาน 6 + 6 = 12 ข้อ) → แทรกแถวเพิ่มในหมวดนั้น (สไตล์เดียวกับแถวต้นฉบับ)
+ *   ส่วนอื่นเลื่อนลงตาม หน้าแรกย่อให้พอดี 1 หน้าเหมือนเดิม · ต้องมี 2 หมวด (ไม่ใช่ → ใช้เอกสารแบบเดิม)
  */
 import { fillXlsxTemplate } from '../utils/xlsx-template.js';
 
@@ -24,9 +25,19 @@ const thDate = (v) => {
 };
 const num = (v) => (String(v ?? '').trim() !== '' && !isNaN(+v) ? +v : clean(v));
 
-/** ชุดเกณฑ์ของใบนี้ลงแถวของต้นฉบับได้พอดีไหม (2 หมวด · ไม่เกิน 4 และ 6 ข้อ) */
-export const isoFits = (sections = []) => sections.length === 2
-  && sections.every((s, i) => (s.items || []).length <= SEC_ROWS[i].length);
+/** ใช้ไฟล์ต้นฉบับได้ไหม: ต้องมี 2 หมวด (ผลลัพธ์ของงาน · ผลพฤติกรรม) · จำนวนข้อเกินแถว → แทรกแถวเพิ่ม */
+export const isoFits = (sections = []) => sections.length === 2;
+
+/** จำนวนแถวที่ต้องแทรกในแต่ละหมวด → { e0, e1, inserts, row(แถวต้นฉบับ) → แถวจริง } */
+function layoutOf(sections = []) {
+  const e0 = Math.max(0, ((sections[0] || {}).items || []).length - SEC_ROWS[0].length);
+  const e1 = Math.max(0, ((sections[1] || {}).items || []).length - SEC_ROWS[1].length);
+  const last0 = SEC_ROWS[0][SEC_ROWS[0].length - 1]; const last1 = SEC_ROWS[1][SEC_ROWS[1].length - 1];
+  const row = (r) => r + (r > last0 ? e0 : 0) + (r > last1 ? e1 : 0);
+  return { e0, e1, row, inserts: [{ after: last0, count: e0 }, { after: last1 + e0, count: e1 }],
+    secRows: [Array.from({ length: SEC_ROWS[0].length + e0 }, (_, i) => SEC_ROWS[0][0] + i),
+      Array.from({ length: SEC_ROWS[1].length + e1 }, (_, i) => row(SEC_ROWS[1][0]) + i)] };
+}
 
 /** ติ๊กช่อง "(   )" ในข้อความต้นฉบับ */
 const tick = (text, on) => (on ? text.replace('(   )', '( ✓ )') : text);
@@ -35,6 +46,7 @@ const fillDots = (text, val) => (val ? text.replace(/[.…]{3,}/, ` ${val} `) : 
 
 /** เซลล์ที่ต้องเติม + รูปลายเซ็น (ช่องเส้นปะที่วางลายเซ็น) */
 export function isoCells(p = {}) {
+  const L = layoutOf(p.sections);
   const emp = p.employee || {};
   const ans = p.answers || {};
   const notes = p.notes || {};
@@ -52,18 +64,20 @@ export function isoCells(p = {}) {
 
   // หัวข้อ + คะแนน (✓ ในช่อง 10…1) + ความคิดเห็นรายข้อ
   let n = 0;
+  const items = {};   // แถวจริงหลังแทรกแล้ว (ไม่ต้องเลื่อนซ้ำ)
   (p.sections || []).forEach((sec, si) => {
-    if (SEC_HEAD[si]) cells[`A${SEC_HEAD[si]}`] = clean(sec.name);
+    if (SEC_HEAD[si]) items[`A${L.row(SEC_HEAD[si])}`] = clean(sec.name);
     (sec.items || []).forEach((it, i) => {
       n += 1;
-      const r = SEC_ROWS[si] && SEC_ROWS[si][i];
+      const r = L.secRows[si] && L.secRows[si][i];
       if (!r) return;
-      cells[`A${r}`] = `${n < 10 ? '   ' : '  '}${n}. ${clean(it.title)}`;
+      items[`A${r}`] = `${n < 10 ? '   ' : '  '}${n}. ${clean(it.title)}`;
       const v = +ans[it.id];
-      if (v >= 1 && v <= 10) cells[`${SCORE_COL[10 - v]}${r}`] = '✓';
-      if (notes[it.id]) cells[`P${r}`] = clean(notes[it.id]);
+      if (v >= 1 && v <= 10) items[`${SCORE_COL[10 - v]}${r}`] = '✓';
+      if (notes[it.id]) items[`P${r}`] = clean(notes[it.id]);
     });
   });
+  // เซลล์ที่อยู่ใต้ตารางหัวข้อ: อ้างแถวต้นฉบับ แล้วเลื่อนตามจำนวนแถวที่แทรก (ดูท้ายฟังก์ชัน)
   if (p.total !== '' && p.total != null) cells.M26 = num(p.total);
   if (p.grade) cells.Q26 = clean(p.grade);
 
@@ -100,15 +114,23 @@ export function isoCells(p = {}) {
   if (sg.hr && sg.hr.sig) sigs.D38 = sg.hr.sig;
   if (ap.sig) sigs.K38 = ap.sig;
   if (sg.employee && sg.employee.sig) sigs.P42 = sg.employee.sig;
-  return { cells, sigs };
+  // เลื่อนเซลล์ใต้ตารางหัวข้อ (แถว 25 ลงไป) ตามแถวที่แทรก · แถวหัวข้อคำนวณแถวจริงไว้แล้ว
+  const below = SEC_ROWS[1][SEC_ROWS[1].length - 1];
+  const move = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => {
+    const m = /^([A-Z]+)(\d+)$/.exec(k);
+    return [m && +m[2] > below ? `${m[1]}${L.row(+m[2])}` : k, v];
+  }));
+  const extra = L.e0 + L.e1;
+  return { cells: { ...move(cells), ...items }, sigs: move(sigs), inserts: L.inserts,
+    pageRows: PAGE_ROWS.map(([a, b], i) => (i === 0 ? [a, b + extra] : [a + extra, b + extra])) };
 }
 
 /** เปิดหน้าต่างพิมพ์ / บันทึกเป็น PDF + ปุ่มดาวน์โหลด Excel ต้นฉบับที่กรอกแล้ว */
 export async function openProbationIso(p, { title = 'แบบประเมินผลระหว่างทดลองงาน', fileName = 'FM-HRM-004 แบบประเมินผลระหว่างทดลองงาน' } = {}) {
-  const { cells, sigs } = isoCells(p);
-  const blob = await fillXlsxTemplate(ISO_URL, [{ name: 'Template', cells }]);
+  const { cells, sigs, inserts, pageRows } = isoCells(p);
+  const blob = await fillXlsxTemplate(ISO_URL, [{ name: 'Template', cells, insertRows: inserts }]);
   const { xlsxToHtml } = await import('../utils/xlsx-html.js');
-  const { html } = await xlsxToHtml(blob, { overlays: [sigs], pageRows: PAGE_ROWS });
+  const { html } = await xlsxToHtml(blob, { overlays: [sigs], pageRows });
   const { openPRWindow } = await import('./pr-fm-pur-004.js');
   await openPRWindow(html, title);
   const pr = document.getElementById('pr-print');
