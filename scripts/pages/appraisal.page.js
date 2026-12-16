@@ -678,7 +678,7 @@ async function exportProbation(row, useSecs = null) {
   const hist = logOf(row);
   const at = (act) => (hist.filter((l) => l.action.includes(act)).slice(-1)[0] || {}).at || '';
 
-  const html = renderProbation({
+  const data = {
     employee: {
       name: clean(row.EmployeeName), position: clean(person.Position),
       section: clean(row.Section), department: clean(row.Department),
@@ -716,9 +716,15 @@ async function exportProbation(row, useSecs = null) {
         approved: x.sign?.approver?.approved,
       },
     }),
-  });
+  };
 
-  openPRWindow(html, `แบบประเมินผลระหว่างทดลองงาน — ${clean(row.EmployeeName)}`);
+  const title = `แบบประเมินผลระหว่างทดลองงาน — ${clean(row.EmployeeName)}`;
+  // ชุดเกณฑ์ลงแถวของต้นฉบับ ISO ได้ (4 + 6 ข้อ) → ส่งออกจากไฟล์ Excel ต้นฉบับ FM-HRM-004 Rev.02 ตรงทุกจุด
+  const iso = await import('../templates/probation-iso.js');
+  if (iso.isoFits(data.sections)) {
+    return iso.openProbationIso(data, { title, fileName: `FM-HRM-004 แบบประเมินผลระหว่างทดลองงาน ${clean(row.EmployeeName)}` });
+  }
+  openPRWindow(renderProbation(data), title);
 }
 
 /* ───────── เหตุการณ์ ───────── */
