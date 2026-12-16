@@ -10,20 +10,20 @@ import { esc, $ } from '../core/dom.js';
 import { list, create, update } from '../services/data.js';
 import { toast } from '../components/toast.js';
 import {
-  PB_SETTING, PB_BUILTIN, builtinPb, normPb, parsePbConfig, formatPbConfig, loadPbConfig, newItemId,
+  PB_SETTING, PB_BUILTIN, PB_ISO, isBuiltinPb, builtinPb, normPb, parsePbConfig, formatPbConfig, loadPbConfig, newItemId,
 } from '../services/probation-config.js';
 
 const TABS = [['items', '📝 หัวข้อและน้ำหนัก'], ['grades', '🏅 เกรดและเกณฑ์ผ่านทดลองงาน'], ['scale', '📋 คำอธิบายคะแนน 1–10']];
 
-let draft = { current: PB_BUILTIN, sets: {} };
+let draft = { current: PB_ISO, sets: {} };
 let saved = '';
-let ver = PB_BUILTIN;
+let ver = PB_ISO;
 let tab = 'items';
 let usage = {};          // ชื่อชุด → จำนวนใบประเมินที่ใช้
 
 const dirty = () => formatPbConfig(draft) !== saved;
 const readOnly = () => !draft.sets[ver];
-const cur = () => draft.sets[ver] || normPb(builtinPb());
+const cur = () => draft.sets[ver] || normPb(builtinPb(ver));
 const r2 = (v) => Math.round(v * 100) / 100;
 const isPb = (r) => /ทดลองงาน|ผ่านงาน/.test(String(r.FormSet || ''));
 
@@ -36,7 +36,7 @@ export async function pbCriteriaHtml() {
   sheets.filter(isPb).forEach((r) => {
     let v = '';
     try { v = JSON.parse(r.Extra || '{}').pbVer || ''; } catch (e) { v = ''; }
-    v = v && (draft.sets[v] || v === PB_BUILTIN) ? v : PB_BUILTIN;   // ใบเก่าที่ไม่ได้จำชุด = ชุดมาตรฐาน
+    v = v && (draft.sets[v] || isBuiltinPb(v)) ? v : PB_BUILTIN;   // ใบเก่าที่ไม่ได้จำชุด = ชุดมาตรฐาน (เดิม)
     usage[v] = (usage[v] || 0) + 1;
   });
   return `<div class="panel-head">📋 เกณฑ์ประเมินผ่านงาน (FM-HRM-004)</div>
@@ -57,19 +57,21 @@ const inp = (path, v, attrs = '') => `<input data-pb="${path}" value="${esc(Stri
 const num = (path, v, attrs = '') => inp(path, v, `type="number" step="0.01" min="0" class="kc-num" ${attrs}`);
 
 function verBar() {
-  const names = [PB_BUILTIN, ...Object.keys(draft.sets).sort().reverse()];
+  // ชุดเดิม 12 ข้อ แสดงเฉพาะเมื่อยังมีใบที่ใช้ หรือกำลังเปิดดู
+  const names = [PB_ISO, ...((usage[PB_BUILTIN] || 0) > 0 || ver === PB_BUILTIN ? [PB_BUILTIN] : []), ...Object.keys(draft.sets).sort().reverse()];
+  const label = (n) => (n === PB_ISO ? ' (ตามเอกสาร ISO FM-HRM-004 Rev.02 ติดมากับระบบ)' : n === PB_BUILTIN ? ' (ชุดเดิม 12 ข้อ — สำหรับใบเก่า)' : '');
   return `<div class="om-bar kc-bar">
-    <label>ชุดเกณฑ์ <select data-pbact="ver">${names.map((n) => `<option value="${esc(n)}" ${n === ver ? 'selected' : ''}>${esc(n)}${n === draft.current ? ' · ใช้กับรอบใหม่' : ''}${n === PB_BUILTIN ? ' (ตามเอกสาร Rev.02 ติดมากับระบบ)' : ''}</option>`).join('')}</select></label>
+    <label>ชุดเกณฑ์ <select data-pbact="ver">${names.map((n) => `<option value="${esc(n)}" ${n === ver ? 'selected' : ''}>${esc(n)}${n === draft.current ? ' · ใช้กับรอบใหม่' : ''}${label(n)}</option>`).join('')}</select></label>
     <span class="dim">ใบประเมินที่ใช้ชุดนี้ ${usage[ver] || 0} ใบ</span>
     <button class="btn-mini" data-pbact="new">＋ สร้างชุดใหม่</button>
-    ${ver !== draft.current ? '<button class="btn-mini" data-pbact="use">✓ ใช้กับรอบใหม่</button>' : ''}
+    ${ver !== draft.current && ver !== PB_BUILTIN ? '<button class="btn-mini" data-pbact="use">✓ ใช้กับรอบใหม่</button>' : ''}
     ${!readOnly() ? '<button class="btn-mini danger" data-pbact="del">🗑 ลบชุดนี้</button>' : ''}
     <span style="flex:1"></span>
     <button class="btn-mini" data-pbact="reset" ${dirty() ? '' : 'disabled'}>↺ ยกเลิกที่แก้</button>
     <button class="btn btn-primary om-save" data-pbact="save" ${dirty() ? '' : 'disabled'}>💾 บันทึก</button>
   </div>
   ${dirty() ? '<div class="om-unsaved">มีการแก้ไขที่ยังไม่บันทึก</div>' : ''}
-  ${readOnly() ? `<div class="panel-note kc-ro">ชุด <b>${esc(PB_BUILTIN)}</b> ติดมากับระบบ (ตามเอกสาร FM-HRM-004 Rev.02) จึงแก้ตรง ๆ ไม่ได้
+  ${readOnly() ? `<div class="panel-note kc-ro">ชุด <b>${esc(ver)}</b> ${ver === PB_BUILTIN ? 'เป็นชุดเดิม 12 ข้อ คงไว้ให้ใบประเมินเก่าเท่านั้น (ไม่ใช้กับรอบใหม่)' : 'ติดมากับระบบ (ตามเอกสาร ISO FM-HRM-004 Rev.02)'} จึงแก้ตรง ๆ ไม่ได้
       <button class="btn btn-primary kc-copy" data-pbact="new">✏️ แก้ไข (สร้างสำเนาจากชุดนี้)</button></div>` : ''}
   ${!readOnly() && (usage[ver] || 0) > 0 ? `<div class="panel-note kc-warn">⚠️ มีใบประเมิน ${usage[ver]} ใบใช้ชุดนี้อยู่ — แก้แล้วคะแนน/เกรดในใบเหล่านั้นจะคิดตามเกณฑ์ใหม่</div>` : ''}`;
 }
@@ -189,7 +191,7 @@ async function save(btn) {
     else await create('settings', { Title: PB_SETTING, Value: value, Description: 'เกณฑ์ประเมินบุคลากรผ่านงาน FM-HRM-004 (หัวข้อ น้ำหนัก เกรด คำอธิบายคะแนน) แยกเป็นชุด — แก้ที่ จัดการข้อมูล → 📋 เกณฑ์ประเมินผ่านงาน' });
     draft = JSON.parse(JSON.stringify(await loadPbConfig({ fresh: true })));
     saved = formatPbConfig(draft);
-    if (!draft.sets[ver] && ver !== PB_BUILTIN) ver = draft.current;
+    if (!draft.sets[ver] && !isBuiltinPb(ver)) ver = draft.current;
     toast('✓ บันทึกเกณฑ์ประเมินผ่านงานแล้ว');
   } catch (e) {
     toast('บันทึกไม่สำเร็จ: ' + e.message + (/255|length|too long|ยาว/i.test(e.message) ? ' — คอลัมน์ Value ของ List Settings ต้องเป็น Multiple lines of text' : ''), 'bad');
@@ -203,14 +205,14 @@ function action(a, btn) {
   if (a === 'reset') {
     if (!confirm('ยกเลิกทุกอย่างที่แก้ไว้ กลับไปเป็นข้อมูลที่บันทึกล่าสุด?')) return;
     draft = parsePbConfig(saved);
-    if (!draft.sets[ver] && ver !== PB_BUILTIN) ver = draft.current;
+    if (!draft.sets[ver] && !isBuiltinPb(ver)) ver = draft.current;
   } else if (a === 'new') {
     const name = String(prompt(`ชื่อชุดเกณฑ์ใหม่ (เช่น 2569/2 หรือ Rev.03) — คัดลอกจากชุด "${ver}"`, `${new Date().getFullYear() + 543}`) || '').trim();
     if (!name) return;
-    if (draft.sets[name] || name === PB_BUILTIN) { alert(`มีชุดชื่อ "${name}" อยู่แล้ว`); return; }
+    if (draft.sets[name] || isBuiltinPb(name)) { alert(`มีชุดชื่อ "${name}" อยู่แล้ว`); return; }
     draft.sets[name] = JSON.parse(JSON.stringify(cur()));
     draft.sets[name].note = '';
-    if (draft.current === PB_BUILTIN) draft.current = name;    // ชุดแรกที่สร้าง ใช้กับรอบใหม่ทันที
+    if (isBuiltinPb(draft.current)) draft.current = name;    // ชุดแรกที่สร้าง ใช้กับรอบใหม่ทันที
     ver = name;
   } else if (a === 'use') {
     draft.current = ver;
@@ -218,7 +220,7 @@ function action(a, btn) {
     if ((usage[ver] || 0) > 0 && !confirm(`มีใบประเมิน ${usage[ver]} ใบใช้ชุด "${ver}" — ลบแล้วใบเหล่านั้นจะใช้ชุดที่ใช้กับรอบใหม่แทน ลบต่อหรือไม่?`)) return;
     if (!(usage[ver] || 0) && !confirm(`ลบชุด "${ver}"?`)) return;
     delete draft.sets[ver];
-    if (draft.current === ver) draft.current = PB_BUILTIN;
+    if (draft.current === ver) draft.current = PB_ISO;
     ver = draft.current;
   } else if (a === 'addcat' && s) {
     s.secs.push({ name: '', weight: 0, items: [] });

@@ -21,8 +21,10 @@
 /* ข้อความยาวล้นไปช่องข้างที่ว่างเหมือน Excel (ไม่ตัดบรรทัด) */
 .xh-v { overflow: visible; }
 .xh-v:not(.w) { position: relative; width: max-content; min-width: 100%; }
-.xh-v.r:not(.w) { margin-left: auto; }
-.xh-v.c:not(.w) { margin: 0 auto; }
+/* ชิดขวา: ล้นไปทางซ้าย · กึ่งกลาง: ล้นสองข้างเท่ากัน (เหมือน Excel) — ไม่ทับค่าในช่องทางขวา เช่น "รวมคะแนนที่ได้" กับคะแนน */
+.xh-v.r:not(.w), .xh-v.c:not(.w) { width: auto; min-width: 0; display: flex; }
+.xh-v.r:not(.w) { justify-content: flex-end; }
+.xh-v.c:not(.w) { justify-content: center; }
 @media print {
   body.printing-pr .xh-doc { background: none; padding: 0; }
   body.printing-pr .xh-page { margin: 0; box-shadow: none; break-after: page; }

@@ -384,7 +384,9 @@ export async function xlsxToHtml(data, { overlays = [], pageRows = null } = {}) 
     // กระดาษ
     const pm = kid(root, 'pageMargins');
     const mg = (k, d) => (pm && pm.getAttribute(k) ? +pm.getAttribute(k) : d) * 96;
-    const M = { l: mg('left', 0.7), r: mg('right', 0.7), t: mg('top', 0.75), b: mg('bottom', 0.75), h: mg('header', 0.3), f: mg('footer', 0.3) };
+    // ขอบขั้นต่ำที่เครื่องพิมพ์ส่วนใหญ่พิมพ์ถึง (ขอบ 0.24" ในไฟล์ทำให้โลโก้/เส้นซ้ายถูกตัดเมื่อพิมพ์จริง) — เนื้อหาย่อลงเล็กน้อยแทน
+    const SAFE = 0.4 * 96;
+    const M = { l: Math.max(SAFE, mg('left', 0.7)), r: Math.max(SAFE, mg('right', 0.7)), t: mg('top', 0.75), b: mg('bottom', 0.75), h: Math.max(0.3 * 96, mg('header', 0.3)), f: Math.max(0.3 * 96, mg('footer', 0.3)) };
     const ps = kid(root, 'pageSetup');
     const land = ps && ps.getAttribute('orientation') === 'landscape';
     const P = land ? { w: A4.h, h: A4.w } : A4;
