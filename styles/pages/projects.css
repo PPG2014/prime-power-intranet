@@ -324,7 +324,7 @@
 .rpx-upd { font-size: 10.5px; color: var(--ink2); margin-top: 3px; }
 .rpx-proj.overdue .rpx-detail { padding-right: 4px; padding-top: 18px; }   /* เว้นที่ให้ป้ายแดงมุมขวาบน */
 
-@media (max-width: 720px) {
+@media screen and (max-width: 720px) {   /* จอเท่านั้น — ตอนพิมพ์ (กระดาษแคบ เช่น A4 แนวตั้ง) ต้องคง 3 คอลัมน์ ไม่งั้นกราฟหลุดกรอบ */
   .rpx-kpis { grid-template-columns: repeat(3, 1fr); }
   .rpx-cols, .rpx-proj { grid-template-columns: 1fr; }
 }
