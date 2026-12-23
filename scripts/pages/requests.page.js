@@ -19,7 +19,7 @@ import { isUnread, markSeen, refreshBadges } from '../services/badges.js';
 import { printWithNotice } from '../components/eta-notice.js';
 import { findMe, myEmails } from '../services/me.js';
 import { projectText } from '../services/om.js';
-import { ensurePeople } from '../services/names.js';
+import { ensurePeople, thaiName } from '../services/names.js';
 import { isSolar, SOLAR_FIELDS, SCHEDULE } from '../services/solar.js';
 import { isEmpWelfare, empWelfareFields } from '../templates/emp-welfare.js';
 import { personRef, personRefs, bindPersonCards } from '../components/person-card.js';
@@ -1719,7 +1719,18 @@ function bindActions(req, steps, role, formRow = { FormCode: req.FormCode, Title
 async function exportRequest(req, steps, answerRows, doc = {}) {
   const log = parseLog(req.ApprovalLog);
   const dir = await list('directory').catch(() => []);
-  const sigOf = (name) => (dir.find((p) => p.Title === name) || {}).SignatureUrl || '';
+  // ลายเซ็นจากทะเบียนบุคลากร: ชื่อตรงตัว → ไม่สนคำนำหน้า/ช่องว่าง → อีเมล → ชื่ออังกฤษจาก Teams (แปลงเป็นชื่อไทย)
+  const sigOf = (name) => {
+    const raw = String(name || '').trim();
+    if (!raw) return '';
+    const nm = (x) => String(x || '').replace(/^(นางสาว|นาง|นาย|น\.ส\.|ดร\.|mrs?\.?|ms\.?|miss)\s*/i, '').replace(/\s+/g, '').toLowerCase();
+    const withSig = dir.filter((p) => p.SignatureUrl);
+    const hit = withSig.find((p) => String(p.Title || '').trim() === raw)
+      || withSig.find((p) => nm(p.Title) === nm(raw))
+      || withSig.find((p) => String(p.Email || '').trim().toLowerCase() === raw.toLowerCase())
+      || withSig.find((p) => nm(p.Title) === nm(thaiName(raw)));
+    return (hit || {}).SignatureUrl || '';
+  };
 
   // ฟอร์มที่มีแม่แบบเอกสารเฉพาะ ใช้หน้าตาตามต้นฉบับ ISO แทนเอกสารทั่วไป
   if (isPR(req.FormCode)) {
