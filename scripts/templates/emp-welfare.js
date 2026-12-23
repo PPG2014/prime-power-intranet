@@ -40,8 +40,8 @@ export function empWelfareFields(code) {
   ];
 }
 
-/** ผู้ลงนามตามต้นฉบับ (แสดงเมื่อขั้นนั้นยังไม่มีคนกดอนุมัติ) */
-const DEFAULT_SIGNERS = { ack: 'นางสาวพรสวรรค์ ธานี', check: 'กานต์ธิดา ใสสะอาด', approve: 'ไพรัช เขียนเขว้า' };
+/** ชื่อผู้ลงนามขึ้นตามคนที่กดอนุมัติจริงเท่านั้น (ยังไม่อนุมัติ = เว้นว่างให้เขียน) */
+const DEFAULT_SIGNERS = { ack: '', check: '', approve: '' };
 
 const money = (v) => { const n = Number(String(v ?? '').replace(/,/g, '')); return n ? n.toLocaleString('th-TH', { maximumFractionDigits: 2 }) : ''; };
 const ok = (a) => a && a.result && /อนุมัติ/.test(a.result) && !/ไม่/.test(a.result);
@@ -51,7 +51,7 @@ function signSlots(approvals = []) {
   const left = [...approvals];
   const take = (re) => { const i = left.findIndex((a) => re.test(String(a.role || ''))); return i < 0 ? null : left.splice(i, 1)[0]; };
   const slots = {
-    ack: take(/ทรัพยากรบุคคล|บุคคล|HR|ทราบ/i),
+    ack: take(/ทรัพยากรบุคคล|บุคคล|HR/i) || take(/^(?!.*การเงิน).*ทราบ/i),
     check: take(/รองกรรมการ|ตรวจสอบ/),
     approve: take(/กรรมการผู้จัดการ|อนุมัติ/),
   };
